@@ -1,5 +1,14 @@
 # @taserjs/runtime
 
+## 0.3.2
+
+### Patch Changes
+
+- ced93fa: fix (runtime): give scoped middleware its own `_splat` without leaking it to route handlers
+- 948ce8d: fix(runtime): accumulate and expose only validated input from req input accessors
+- @taserjs/router@0.3.2
+  - @taserjs/utils@0.3.2
+
 ## 0.3.1
 
 ### Patch Changes
