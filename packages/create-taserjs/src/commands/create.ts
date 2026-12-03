@@ -56,12 +56,12 @@ export interface RunCreateCommandOptions {
 }
 
 /** Unwraps a prompt answer, exiting cleanly when the user cancels. */
-function answer<T>(value: T | symbol): T {
+function answer<T>(value: T): Exclude<T, symbol> {
   if (p.isCancel(value)) {
     p.cancel("Scaffold cancelled.");
     process.exit(0);
   }
-  return value as T;
+  return value as Exclude<T, symbol>;
 }
 
 const NONE = "none";

@@ -53,16 +53,16 @@
     "@taserjs/cli": "workspace:^",
     "@taserjs/runtime": "workspace:^",
     "pathe": "^2.0.3",
-    "unplugin": "^2.3.11"
+    "unplugin": "^3.7.0"
   },
   "devDependencies": {
     "create-taserjs": "workspace:*",
-    "publint": "^0.3.22",
-    "rimraf": "^6.0.1",
-    "tsdown": "^0.23.0",
-    "typescript": "^5.9.3",
-    "vite": "^8.2.2",
-    "vitest": "^4.1.10"
+    "publint": "catalog:",
+    "rimraf": "^6.1.4",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=20.19"

@@ -55,14 +55,14 @@
     "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
-    "@standard-schema/spec": "^1.1.0"
+    "@standard-schema/spec": "catalog:"
   },
   "devDependencies": {
-    "publint": "^0.3.22",
-    "rimraf": "^6.0.1",
-    "tsdown": "^0.23.0",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.10"
+    "publint": "catalog:",
+    "rimraf": "^6.1.4",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=20.19"

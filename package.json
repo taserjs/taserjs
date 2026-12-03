@@ -29,15 +29,15 @@
     "release": "pnpm build-packages && changeset publish"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.0.0",
-    "@types/node": "^26.1.2",
-    "oxfmt": "^0.63.0",
-    "oxlint": "^1.78.0",
-    "rimraf": "^6.0.1",
-    "tsdown": "^0.23.0",
-    "turbo": "^2.10.7",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.10"
+    "@changesets/cli": "^3.1.0",
+    "@types/node": "catalog:",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "rimraf": "^6.1.4",
+    "tsdown": "catalog:",
+    "turbo": "^2.11.13",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=20.19"

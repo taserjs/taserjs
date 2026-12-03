@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { describe, expect, it } from "vitest";
@@ -15,7 +15,10 @@ import { scanRoutes, type ScanResult } from "../src/scanner.js";
 const execFileAsync = promisify(execFile);
 
 // Invoking tsc through node directly avoids the ~1s `pnpm exec` startup cost on every run.
-const TSC_BIN = createRequire(import.meta.url).resolve("typescript/bin/tsc");
+const TSC_BIN = join(
+  dirname(createRequire(import.meta.url).resolve("typescript/package.json")),
+  "bin/tsc",
+);
 const TSC_TEST_TIMEOUT_MS = 120_000;
 
 // The manifest always imports the app file, so projects without a custom one get the stub.
@@ -59,7 +62,6 @@ describe.concurrent(
             noEmit: true,
             skipLibCheck: true,
             types: [],
-            baseUrl: ".",
             paths: {
               "@taserjs/router": [routerDir + "/index.ts"],
               "@taserjs/router/middleware/*": [routerDir + "/middleware/*.ts"],
