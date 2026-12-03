@@ -72,6 +72,9 @@ export async function extractBody(c: Context, mode?: BodyMode): Promise<unknown>
   }
 
   const rawContentType = c.req.header("content-type");
+  if (mode === "json" && rawContentType === "application/json") {
+    return c.req.json();
+  }
   const media = parseMediaType(rawContentType);
 
   if (mode !== undefined) {
@@ -83,13 +86,13 @@ export async function extractBody(c: Context, mode?: BodyMode): Promise<unknown>
 
     switch (mode) {
       case "json":
-        return await c.req.json();
+        return c.req.json();
       case "form":
-        return await c.req.parseBody({ all: true });
+        return c.req.parseBody({ all: true });
       case "urlencoded":
-        return await c.req.parseBody({ all: true });
+        return c.req.parseBody({ all: true });
       case "text":
-        return await c.req.text();
+        return c.req.text();
       case "raw":
         return c.req.raw;
     }

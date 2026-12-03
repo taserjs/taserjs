@@ -9,7 +9,12 @@ import type { Context } from "hono";
 import { createBootManager } from "./context.js";
 import { resolveMiddlewares } from "./layout.js";
 import { createPipeline } from "./pipeline.js";
-import { createMiddlewareRequest, createTaserRequest, isStaticRoutePath } from "./request.js";
+import {
+  compileMountPath,
+  createMiddlewareRequest,
+  createTaserRequest,
+  isStaticRoutePath,
+} from "./request.js";
 import type {
   MiddlewareHandler,
   RouteManifest,
@@ -42,9 +47,12 @@ function prefixRoutePath(basePath: string, routePath: string): string {
 }
 
 function withMiddlewareRequest(handler: MiddlewareHandler, mountPath: string): MiddlewareHandler {
+  const compiledMount = compileMountPath(mountPath);
   return (args, next) => {
-    const req = createMiddlewareRequest(args.req, mountPath);
-    return handler({ ...args, req, params: req.params, query: req.query } as any, next);
+    const req = createMiddlewareRequest(args.req, compiledMount);
+    (args as Record<string, unknown>).req = req;
+    (args as Record<string, unknown>).params = req.params;
+    return handler(args, next);
   };
 }
 
@@ -138,6 +146,7 @@ export function createTaserApp(manifest: RouteManifest, taser?: TaserDefinition<
         routeDefinition.handler,
         routeDefinition.schemas,
         options?.response,
+        catchResponse,
       );
 
       const routeHandler = (c: Context) => {
@@ -145,11 +154,7 @@ export function createTaserApp(manifest: RouteManifest, taser?: TaserDefinition<
           const req = createTaserRequest(c, targetPath, isStatic);
           const syncCtx = resolveContextSync(c);
           if (syncCtx) {
-            const res = pipeline(req, syncCtx);
-            if (res instanceof Promise) {
-              return res.catch(catchResponse);
-            }
-            return res;
+            return pipeline(req, syncCtx);
           }
 
           return resolveContext(c, req)

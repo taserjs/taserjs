@@ -4,8 +4,21 @@ import { parseQueryString, type ParsedQuery } from "./query.js";
 import type { TaserHeaders, TaserRequest } from "./types.js";
 
 const EMPTY_PARAMS: Record<string, string> = Object.freeze({});
+const EMPTY_SPLAT_PARAMS: Record<string, string> = Object.freeze({ _splat: "" });
 const EMPTY_QUERY: ParsedQuery = Object.freeze({});
 const RAW_FACETS: unique symbol = Symbol("taser.rawFacets");
+
+export interface CompiledMount {
+  readonly prefix: string;
+  readonly hasParams: boolean;
+}
+
+export function compileMountPath(mountPath: string): CompiledMount | null {
+  const starIdx = mountPath.indexOf("*");
+  if (starIdx === -1) return null;
+  const prefix = mountPath.slice(0, starIdx);
+  return { prefix, hasParams: prefix.includes(":") };
+}
 
 /** Internal unexposed raw facets used as the input to every `validateSchemas` step. */
 export interface RawRequestFacets {
@@ -167,6 +180,7 @@ class MiddlewareRequestView implements TaserRequest {
 
   get params(): Record<string, string> {
     const base = this._base.params;
+    if (base === EMPTY_PARAMS && this._splat === "") return EMPTY_SPLAT_PARAMS;
     if (this._paramsViewSource !== base) {
       this._paramsViewSource = base;
       this._paramsView = { ...base, _splat: this._splat };
@@ -213,18 +227,28 @@ function resolveRoutePath(c: Context, targetPath: string | undefined): string | 
 }
 
 /** Extracts the splat remainder of `currentPath` relative to a mount path, resolving `:params`. */
+function resolveCompiledSplat(
+  currentPath: string,
+  mount: CompiledMount,
+  getParams: () => Record<string, string>,
+): string {
+  let prefix = mount.prefix;
+  if (mount.hasParams) {
+    for (const [key, val] of Object.entries(getParams())) {
+      prefix = prefix.replace(`:${key}`, val);
+    }
+  }
+  return currentPath.startsWith(prefix) ? currentPath.slice(prefix.length) : "";
+}
+
 function resolveSplat(
   currentPath: string,
   mountPath: string,
   params: Record<string, string>,
 ): string | undefined {
-  const starIdx = mountPath.indexOf("*");
-  if (starIdx === -1) return undefined;
-  let prefix = mountPath.slice(0, starIdx);
-  for (const [key, val] of Object.entries(params)) {
-    prefix = prefix.replace(`:${key}`, val);
-  }
-  return currentPath.startsWith(prefix) ? currentPath.slice(prefix.length) : "";
+  const compiled = compileMountPath(mountPath);
+  if (!compiled) return undefined;
+  return resolveCompiledSplat(currentPath, compiled, () => params);
 }
 
 function stripSplat(params: Record<string, string>): Record<string, string> {
@@ -233,17 +257,14 @@ function stripSplat(params: Record<string, string>): Record<string, string> {
   return next;
 }
 
-function resolveInitialParams(
-  c: Context,
-  targetPath: string | undefined,
-  isStatic: boolean | undefined,
-): Record<string, string> {
-  if (isStatic || isStaticRoutePath(targetPath)) {
+function resolveInitialParams(c: Context, targetPath: string | undefined): Record<string, string> {
+  if (isStaticRoutePath(targetPath)) {
     return EMPTY_PARAMS;
   }
   try {
+    const raw = c.req.param();
     // Hono owns the wire-level params. `_splat` is always a Taser view overlay.
-    return stripSplat(c.req.param());
+    return "_splat" in raw ? stripSplat(raw) : raw;
   } catch {
     return {};
   }
@@ -254,9 +275,17 @@ export function createTaserRequest(
   targetPath?: string,
   isStatic?: boolean,
 ): TaserRequest {
-  const rawParams = resolveInitialParams(c, targetPath, isStatic);
-  const routePath = isStatic ? undefined : resolveRoutePath(c, targetPath);
-  const splat = routePath ? resolveSplat(c.req.path, routePath, rawParams) : undefined;
+  if (isStatic) {
+    return new TaserRequestImpl(c, EMPTY_PARAMS, undefined);
+  }
+  const rawParams = resolveInitialParams(c, targetPath);
+  let splat: string | undefined;
+  if (targetPath === undefined || targetPath.includes("*")) {
+    const routePath = resolveRoutePath(c, targetPath);
+    if (routePath) {
+      splat = resolveSplat(c.req.path, routePath, rawParams);
+    }
+  }
   return new TaserRequestImpl(c, rawParams, splat);
 }
 
@@ -266,7 +295,15 @@ export function createTaserRequest(
  * middleware's own mount path. Non-wildcard mounts expose `""`, matching the middleware type
  * contract, without leaking `_splat` into the terminal route handler.
  */
-export function createMiddlewareRequest(req: TaserRequest, mountPath: string): TaserRequest {
-  const splat = resolveSplat(req.path, mountPath, req.params) ?? "";
+export function createMiddlewareRequest(
+  req: TaserRequest,
+  mount: CompiledMount | string | null,
+): TaserRequest {
+  if (mount === null) return new MiddlewareRequestView(req, "");
+  if (typeof mount === "string") {
+    const splat = resolveSplat(req.path, mount, req.params) ?? "";
+    return new MiddlewareRequestView(req, splat);
+  }
+  const splat = resolveCompiledSplat(req.path, mount, () => req.params);
   return new MiddlewareRequestView(req, splat);
 }

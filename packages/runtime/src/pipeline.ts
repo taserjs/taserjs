@@ -18,6 +18,7 @@ import {
 } from "./validation.js";
 
 const EMPTY_STATE: Record<string, unknown> = Object.freeze({});
+const EMPTY_SERVICES: Record<string, unknown> = Object.freeze({});
 
 function syncCtxState(
   ctx: Record<string, unknown>,
@@ -25,7 +26,7 @@ function syncCtxState(
   services?: Record<string, unknown> | undefined,
 ): void {
   (ctx as any).state = state;
-  (ctx as any).services = services ?? {};
+  (ctx as any).services = services ?? EMPTY_SERVICES;
 }
 
 function shouldValidateResponse(
@@ -135,6 +136,7 @@ export function createPipeline(
   terminalHandler: RouteHandler,
   routeSchemas?: RouteSchemas | undefined,
   responseOptions?: ResponseOptions | undefined,
+  onReject?: ((err: unknown) => Response) | undefined,
 ): (req: TaserRequest, ctx: Record<string, unknown>) => Response | Promise<Response> {
   const hasRouteSchemas = hasSchemas(routeSchemas);
   const responseValidationEnabled = shouldValidateResponse(responseOptions, routeSchemas);
@@ -152,13 +154,14 @@ export function createPipeline(
         ctx: Record<string, unknown>,
       ): Response | Promise<Response> {
         syncCtxState(ctx, EMPTY_STATE);
-        return executeTerminal({
+        const res = executeTerminal({
           req,
           ctx,
           state: EMPTY_STATE,
           params: req.params,
           query: req.query,
         });
+        return onReject && res instanceof Promise ? res.catch(onReject) : res;
       };
     }
 
@@ -170,7 +173,7 @@ export function createPipeline(
       syncCtxState(ctx, EMPTY_STATE);
       const outcome = validateSchemasResult(routeSchemas, req, honoContext);
       if (outcome instanceof Promise) {
-        return outcome.then((failure) =>
+        const settled = outcome.then((failure) =>
           failure
             ? rejectValidation(failure, honoContext)
             : executeTerminal({
@@ -181,6 +184,7 @@ export function createPipeline(
                 query: req.query,
               }),
         );
+        return onReject ? settled.catch(onReject) : settled;
       }
       if (outcome) return rejectValidation(outcome, honoContext);
       return executeTerminal({
@@ -217,20 +221,20 @@ export function createPipeline(
       ctx: Record<string, unknown>,
     ): Promise<Response> {
       let called = false;
-      let currentState: Record<string, unknown> = EMPTY_STATE;
-      let currentServices: Record<string, unknown> | undefined;
 
       const next = ((nextState?: Record<string, unknown>) => {
         if (called) {
           return Promise.reject(new Error("next() called multiple times"));
         }
         called = true;
-        currentState = nextState ? { ...currentState, ...nextState } : currentState;
-        syncCtxState(ctx, currentState);
+        const state = nextState ?? EMPTY_STATE;
+        if (nextState) {
+          (ctx as any).state = nextState;
+        }
         return runTerminal({
           req,
           ctx,
-          state: currentState,
+          state,
           params: req.params,
           query: req.query,
         });
@@ -244,17 +248,20 @@ export function createPipeline(
           return Promise.reject(new Error("next() called multiple times"));
         }
         called = true;
-        currentServices = providedServices;
-        currentState = nextState ? { ...currentState, ...nextState } : currentState;
-        syncCtxState(ctx, currentState, currentServices);
-        return runTerminal({
-          req,
-          ctx,
-          state: currentState,
-          params: req.params,
-          query: req.query,
-          ...providedServices,
-        });
+        const state = nextState ?? EMPTY_STATE;
+        syncCtxState(ctx, state, providedServices);
+        return runTerminal(
+          Object.assign(
+            {
+              req,
+              ctx,
+              state,
+              params: req.params,
+              query: req.query,
+            },
+            providedServices,
+          ),
+        );
       }) as any;
 
       syncCtxState(ctx, EMPTY_STATE);
@@ -264,9 +271,10 @@ export function createPipeline(
           next,
         );
         return res instanceof Promise
-          ? res.then(checkResponse)
+          ? res.then(checkResponse, onReject)
           : Promise.resolve(checkResponse(res));
       } catch (error) {
+        if (onReject) return Promise.resolve(onReject(error));
         return Promise.reject(error);
       }
     };
@@ -278,7 +286,7 @@ export function createPipeline(
     ctx: Record<string, unknown>,
   ): Promise<Response> {
     let currentState: Record<string, unknown> = EMPTY_STATE;
-    let currentServices: Record<string, unknown> = {};
+    let currentServices: Record<string, unknown> = EMPTY_SERVICES;
     let hasServices = false;
     const honoContext = ctx.context as Context | undefined;
 
@@ -373,6 +381,7 @@ export function createPipeline(
       return runTerminal(terminalArgs());
     }
 
-    return dispatch(0, EMPTY_STATE, {}, false);
+    const result = dispatch(0, EMPTY_STATE, EMPTY_SERVICES, false);
+    return onReject ? result.catch(onReject) : result;
   };
 }

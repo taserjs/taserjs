@@ -31,10 +31,11 @@ export function cookie(
 
   return middleware(async ({ req, ctx }, next) => {
     const jar = new CookieJar(req.raw.headers, config);
-    const response = await next
-      .provide({ cookies: jar })
-      .catch((error: unknown) => rethrowWithCookies(jar, error, ctx as Record<string, unknown>));
-    return jar.flush(response);
+    try {
+      return jar.flush(await next.provide({ cookies: jar }));
+    } catch (error) {
+      rethrowWithCookies(jar, error, ctx as Record<string, unknown>);
+    }
   });
 }
 
