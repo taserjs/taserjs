@@ -1,5 +1,14 @@
 # @taserjs/plugin
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies [ced93fa]
+- Updated dependencies [948ce8d]
+  - @taserjs/runtime@0.3.2
+  - @taserjs/cli@0.3.2
+
 ## 0.3.1
 
 ### Patch Changes
