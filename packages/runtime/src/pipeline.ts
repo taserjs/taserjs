@@ -187,13 +187,14 @@ export function createPipeline(
         return onReject ? settled.catch(onReject) : settled;
       }
       if (outcome) return rejectValidation(outcome, honoContext);
-      return executeTerminal({
+      const res = executeTerminal({
         req,
         ctx,
         state: EMPTY_STATE,
         params: req.params,
         query: req.query,
       });
+      return onReject && res instanceof Promise ? res.catch(onReject) : res;
     };
   }
 
