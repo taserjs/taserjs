@@ -51,7 +51,12 @@ describe("Layout resolver (packages/runtime/src/layout.ts)", () => {
       manifest,
     );
 
-    expect(middlewares).toEqual([mwRoot, mwAdmin, mwRoute]);
+    expect(middlewares.map((middleware) => middleware.handler)).toEqual([mwRoot, mwAdmin, mwRoute]);
+    expect(middlewares.map((middleware) => middleware.mountPath)).toEqual([
+      "/*",
+      "/admin/*",
+      undefined,
+    ]);
   });
 
   it("resolves layout middlewares containing schema definitions", () => {
@@ -100,7 +105,8 @@ describe("Layout resolver (packages/runtime/src/layout.ts)", () => {
     );
 
     expect(middlewares).toHaveLength(1);
-    expect(typeof middlewares[0]).toBe("function");
+    expect(typeof middlewares[0]?.handler).toBe("function");
+    expect(middlewares[0]?.mountPath).toBe("/*");
   });
 
   it("resolves MiddlewareDefinition with schemas into validation middleware + handler", () => {
@@ -129,7 +135,8 @@ describe("Layout resolver (packages/runtime/src/layout.ts)", () => {
 
     const middlewares = resolveMiddlewares({ route: routeDef }, { routes: {} });
     expect(middlewares).toHaveLength(1);
-    expect(typeof middlewares[0]).toBe("function");
+    expect(typeof middlewares[0]?.handler).toBe("function");
+    expect(middlewares[0]?.mountPath).toBeUndefined();
 
     const resolved = resolveMiddleware(mwDef);
     expect(typeof resolved).toBe("function");

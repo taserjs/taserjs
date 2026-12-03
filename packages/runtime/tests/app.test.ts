@@ -1,4 +1,4 @@
-import { t } from "@taserjs/router";
+import { defineTaser, t } from "@taserjs/router";
 import { created, json } from "@taserjs/utils";
 import { Hono } from "hono";
 // oxlint-disable no-await-in-loop
@@ -9,6 +9,8 @@ import { createTaserApp } from "../src/index.js";
 declare module "@taserjs/router" {
   interface RouterRegister {
     LayoutTree: {
+      "/*": any;
+      "/_auth/*": any;
       "/admin/*": any;
     };
   }
@@ -148,6 +150,151 @@ describe("createTaserApp and Hono runtime dispatch", () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data).toEqual({ role: "admin", splat: undefined });
+  });
+
+  it("gives each layout middleware its own relative _splat without leaking it to the route handler", async () => {
+    const seen: Array<{ layer: string; params: Record<string, string> }> = [];
+
+    const rootLayout = t.layout("/*").use(async ({ req }, next) => {
+      seen.push({ layer: "root", params: req.params });
+      return next();
+    });
+    const authLayout = t.layout("/_auth/*").use(async ({ req }, next) => {
+      seen.push({ layer: "auth", params: req.params });
+      return next();
+    });
+
+    const route = t.get("/_auth/me").handler(({ req }) => json({ params: req.params }));
+
+    const app = createTaserApp({
+      layouts: {
+        "/*": rootLayout,
+        "/_auth/*": authLayout,
+      },
+      routes: {
+        "/_auth/me": {
+          GET: {
+            layouts: ["/*", "/_auth/*"],
+            route,
+          },
+        },
+      },
+    });
+
+    const res = await app.request("/_auth/me");
+    expect(await res.json()).toEqual({ params: {} });
+    expect(seen).toEqual([
+      { layer: "root", params: { _splat: "_auth/me" } },
+      { layer: "auth", params: { _splat: "me" } },
+    ]);
+  });
+
+  it("gives scoped route middleware its declared _splat when no layout entry exists", async () => {
+    let seen: Record<string, string> | undefined;
+
+    const useRole = t.middleware("/_auth/*", async ({ req }, next) => {
+      seen = req.params;
+      return next();
+    });
+
+    const route = t
+      .get("/_auth/me")
+      .use(useRole)
+      .handler(({ req }) => json({ params: req.params }));
+
+    const app = createTaserApp({
+      routes: {
+        "/_auth/me": {
+          GET: { route },
+        },
+      },
+    });
+
+    const res = await app.request("/_auth/me");
+    expect(seen).toEqual({ _splat: "me" });
+    expect(await res.json()).toEqual({ params: {} });
+  });
+
+  it("applies basePath to middleware mount paths", async () => {
+    let seen: Record<string, string> | undefined;
+
+    const useRole = t.middleware("/_auth/*", async ({ req }, next) => {
+      seen = req.params;
+      return next();
+    });
+
+    const route = t
+      .get("/_auth/me")
+      .use(useRole)
+      .handler(({ req }) => json({ params: req.params }));
+
+    const app = createTaserApp(
+      {
+        routes: {
+          "/_auth/me": {
+            GET: { route },
+          },
+        },
+      },
+      defineTaser().basePath("/api"),
+    );
+
+    const res = await app.request("/api/_auth/me");
+    expect(seen).toEqual({ _splat: "me" });
+    expect(await res.json()).toEqual({ params: {} });
+  });
+
+  it("exposes an empty _splat to unscoped middleware on a non-wildcard route", async () => {
+    let seen: Record<string, string> | undefined;
+
+    const route = t
+      .get("/plain")
+      .use(async ({ req }, next) => {
+        seen = req.params;
+        return next();
+      })
+      .handler(({ req }) => json({ params: req.params }));
+
+    const app = createTaserApp({
+      routes: {
+        "/plain": {
+          GET: { route },
+        },
+      },
+    });
+
+    const res = await app.request("/plain");
+    expect(seen).toEqual({ _splat: "" });
+    expect(await res.json()).toEqual({ params: {} });
+  });
+
+  it("computes middleware splats from their mount path and handler splat from the route path", async () => {
+    let middlewareSplat: string | undefined;
+
+    const adminLayout = t.layout("/admin/*").use(async ({ req }, next) => {
+      middlewareSplat = req.params._splat;
+      return next();
+    });
+
+    const route = t.get("/admin/assets/*").handler(({ req }) => json({ splat: req.params._splat }));
+
+    const app = createTaserApp({
+      layouts: {
+        "/admin/*": adminLayout,
+      },
+      routes: {
+        "/admin/assets/*": {
+          GET: {
+            layouts: ["/admin/*"],
+            route,
+          },
+        },
+      },
+    });
+
+    const res = await app.request("/admin/assets/a.txt");
+    expect(middlewareSplat).toBe("assets/a.txt");
+    expect(await res.json()).toEqual({ splat: "a.txt" });
   });
 
   it("supports multiple HTTP methods on different paths", async () => {

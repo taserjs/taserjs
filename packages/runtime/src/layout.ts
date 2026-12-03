@@ -8,6 +8,12 @@ import type {
 } from "./types.js";
 import { hasSchemas, validateSchemas } from "./validation.js";
 
+export interface ResolvedMiddleware {
+  readonly handler: MiddlewareHandler;
+  /** Canonical mount path for this middleware's `_splat`; undefined for unscoped middleware. */
+  readonly mountPath?: string | undefined;
+}
+
 export function resolveMiddleware(mw: MiddlewareDefinition): MiddlewareHandler {
   if (hasSchemas(mw.schemas)) {
     const schemas = mw.schemas!;
@@ -25,26 +31,34 @@ export function resolveMiddleware(mw: MiddlewareDefinition): MiddlewareHandler {
   return mw.handler;
 }
 
+function resolveMountPath(layoutId: string, manifest: RouteManifest): string {
+  return manifest.layouts?.[layoutId]?.path ?? layoutId;
+}
+
 export function resolveMiddlewares(
   entry: RouteManifestEntry,
   manifest: RouteManifest,
-): MiddlewareHandler[] {
-  const middlewares: MiddlewareHandler[] = [];
+): ResolvedMiddleware[] {
+  const middlewares: ResolvedMiddleware[] = [];
 
   if (entry.layouts) {
     for (const layoutId of entry.layouts) {
       const layout = manifest.layouts?.[layoutId];
       if (!layout?.middlewares) continue;
 
+      const mountPath = resolveMountPath(layoutId, manifest);
       for (const mw of layout.middlewares) {
-        middlewares.push(resolveMiddleware(mw));
+        middlewares.push({ handler: resolveMiddleware(mw), mountPath });
       }
     }
   }
 
   if (entry.route.middlewares) {
     for (const mw of entry.route.middlewares) {
-      middlewares.push(resolveMiddleware(mw));
+      middlewares.push({
+        handler: resolveMiddleware(mw),
+        mountPath: mw.layoutId ? resolveMountPath(mw.layoutId, manifest) : undefined,
+      });
     }
   }
 

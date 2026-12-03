@@ -9,8 +9,14 @@ import type { Context } from "hono";
 import { createBootManager } from "./context.js";
 import { resolveMiddlewares } from "./layout.js";
 import { createPipeline } from "./pipeline.js";
-import { createTaserRequest, isStaticRoutePath } from "./request.js";
-import type { RouteManifest, TaserApp, TaserDefinition, TaserRequest } from "./types.js";
+import { createMiddlewareRequest, createTaserRequest, isStaticRoutePath } from "./request.js";
+import type {
+  MiddlewareHandler,
+  RouteManifest,
+  TaserApp,
+  TaserDefinition,
+  TaserRequest,
+} from "./types.js";
 import { validationErrorResponse } from "./validation.js";
 
 function catchResponse(err: unknown): Response {
@@ -33,6 +39,13 @@ function prefixRoutePath(basePath: string, routePath: string): string {
   const normalizedRoute = routePath.startsWith("/") ? routePath : `/${routePath}`;
   if (normalizedRoute === "/") return basePath;
   return `${basePath}${normalizedRoute}`;
+}
+
+function withMiddlewareRequest(handler: MiddlewareHandler, mountPath: string): MiddlewareHandler {
+  return (args, next) => {
+    const req = createMiddlewareRequest(args.req, mountPath);
+    return handler({ ...args, req, params: req.params, query: req.query } as any, next);
+  };
 }
 
 export function createTaserApp(manifest: RouteManifest, taser?: TaserDefinition<any>): TaserApp {
@@ -114,7 +127,12 @@ export function createTaserApp(manifest: RouteManifest, taser?: TaserDefinition<
       const targetPath = prefixRoutePath(basePath, rawTargetPath);
       const isStatic = isStaticRoutePath(targetPath);
 
-      const middlewares = resolveMiddlewares(entry, manifest);
+      const middlewares = resolveMiddlewares(entry, manifest).map(({ handler, mountPath }) =>
+        withMiddlewareRequest(
+          handler,
+          mountPath === undefined ? targetPath : prefixRoutePath(basePath, mountPath),
+        ),
+      );
       const pipeline = createPipeline(
         middlewares,
         routeDefinition.handler,

@@ -17,5 +17,16 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["taserjs", "docs"]
+  "ignore": [
+    "taserjs",
+    "docs",
+    "playground",
+    "basic-app",
+    "bun-app",
+    "hono-app",
+    "next-app",
+    "nitro-app",
+    "start-app",
+    "vue-app"
+  ]
 }
