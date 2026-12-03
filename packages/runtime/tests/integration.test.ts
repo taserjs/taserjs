@@ -211,10 +211,7 @@ describe("Composed Onion Pipeline Integration", () => {
     expect(capturedReq).toBeDefined();
     expect(capturedReq.method).toBe("GET");
     expect(capturedReq.params).toEqual({ category: "books", itemId: "99" });
-    expect(capturedReq.query).toEqual({
-      tag: ["fiction", "mystery"],
-      sort: "asc",
-    });
+    expect(capturedReq.query).toEqual({});
     expect(capturedReq.headers.get("x-test-header")).toBe("unit-test");
     expect(capturedReq.url).toContain("/inspect/books/99");
     expect(capturedReq.raw).toBeInstanceOf(Request);

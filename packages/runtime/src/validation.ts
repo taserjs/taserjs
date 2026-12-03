@@ -7,6 +7,7 @@ import {
 import type { Context } from "hono";
 
 import { extractBody } from "./body.js";
+import { getRawRequestFacets, type RawRequestFacets } from "./request.js";
 import type { RouteSchemas, TaserRequest } from "./types.js";
 
 type AnyTaserRequest = TaserRequest<any, any, any>;
@@ -35,45 +36,55 @@ function failure(issues: ValidationIssues, facet: ValidationFacet): ValidationFa
   return { issues, facet };
 }
 
+function finishFacet(
+  req: AnyTaserRequest,
+  facet: ValidationFacet,
+  result: { readonly issues?: ValidationIssues | undefined; readonly value?: unknown },
+): ValidationOutcome {
+  if (result.issues) return failure(result.issues, facet);
+  (req as Record<ValidationFacet, unknown>)[facet] = mergeValidated(req[facet], result.value);
+  return undefined;
+}
+
 async function validateBodyFacet(
   schema: BodySchema,
   req: AnyTaserRequest,
+  raw: RawRequestFacets,
 ): Promise<ValidationOutcome> {
-  const result = await executeSchema(schema, req.body);
-  if (result.issues) return failure(result.issues, "body");
-  req.body = mergeValidated(req.body, result.value);
-  return undefined;
+  return finishFacet(req, "body", await executeSchema(schema, raw.body));
 }
 
 async function validateRemainingAfterParams(
   schemas: RouteSchemas,
   req: AnyTaserRequest,
+  raw: RawRequestFacets,
   c?: Context,
 ): Promise<ValidationOutcome> {
   if (schemas.query) {
-    const result = await executeSchema(schemas.query, req.query);
-    if (result.issues) return failure(result.issues, "query");
-    (req as { query: unknown }).query = mergeValidated(req.query, result.value);
+    const failed = finishFacet(req, "query", await executeSchema(schemas.query, raw.query));
+    if (failed) return failed;
   }
 
-  return validateRemainingAfterQuery(schemas, req, c);
+  return validateRemainingAfterQuery(schemas, req, raw, c);
 }
 
 async function validateRemainingAfterQuery(
   schemas: RouteSchemas,
   req: AnyTaserRequest,
+  raw: RawRequestFacets,
   c?: Context,
 ): Promise<ValidationOutcome> {
   if (!schemas.body) return undefined;
 
-  if (req.body === undefined && c) {
-    req.body = await extractBody(c, schemas.body.mode);
+  if (raw.body === undefined && c) {
+    raw.body = await extractBody(c, schemas.body.mode);
   }
-  return validateBodyFacet(schemas.body.schema, req);
+  return validateBodyFacet(schemas.body.schema, req, raw);
 }
 
 /**
- * Validates params, query and body in that order, writing validated values back onto `req`.
+ * Validates params, query and body against internal raw inputs in that order,
+ * shallow-merging validated outputs onto `req`.
  *
  * Resolves to the first failing facet instead of throwing, and stays synchronous when every
  * schema validates synchronously. Failures of the input itself (for example an unsupported media
@@ -86,51 +97,45 @@ export function validateSchemasResult(
 ): ValidationOutcome | Promise<ValidationOutcome> {
   if (!hasSchemas(schemas)) return undefined;
   const s = schemas!;
+  const raw = getRawRequestFacets(req);
 
   if (s.params) {
-    const result = executeSchema(s.params, req.params);
+    const result = executeSchema(s.params, raw.params);
     if (result instanceof Promise) {
       return result.then((settled) => {
-        if (settled.issues) return failure(settled.issues, "params");
-        (req as { params: unknown }).params = mergeValidated(req.params, settled.value);
-        return validateRemainingAfterParams(s, req, c);
+        const failed = finishFacet(req, "params", settled);
+        return failed ?? validateRemainingAfterParams(s, req, raw, c);
       });
     }
-    if (result.issues) return failure(result.issues, "params");
-    (req as { params: unknown }).params = mergeValidated(req.params, result.value);
+    const failed = finishFacet(req, "params", result);
+    if (failed) return failed;
   }
 
   if (s.query) {
-    const result = executeSchema(s.query, req.query);
+    const result = executeSchema(s.query, raw.query);
     if (result instanceof Promise) {
       return result.then((settled) => {
-        if (settled.issues) return failure(settled.issues, "query");
-        (req as { query: unknown }).query = mergeValidated(req.query, settled.value);
-        return validateRemainingAfterQuery(s, req, c);
+        const failed = finishFacet(req, "query", settled);
+        return failed ?? validateRemainingAfterQuery(s, req, raw, c);
       });
     }
-    if (result.issues) return failure(result.issues, "query");
-    (req as { query: unknown }).query = mergeValidated(req.query, result.value);
+    const failed = finishFacet(req, "query", result);
+    if (failed) return failed;
   }
 
   if (s.body) {
-    if (req.body === undefined && c) {
+    if (raw.body === undefined && c) {
       return extractBody(c, s.body.mode).then((body) => {
-        req.body = body;
-        return validateBodyFacet(s.body!.schema, req);
+        raw.body = body;
+        return validateBodyFacet(s.body!.schema, req, raw);
       });
     }
 
-    const result = executeSchema(s.body.schema, req.body);
+    const result = executeSchema(s.body.schema, raw.body);
     if (result instanceof Promise) {
-      return result.then((settled) => {
-        if (settled.issues) return failure(settled.issues, "body");
-        req.body = mergeValidated(req.body, settled.value);
-        return undefined;
-      });
+      return result.then((settled) => finishFacet(req, "body", settled));
     }
-    if (result.issues) return failure(result.issues, "body");
-    req.body = mergeValidated(req.body, result.value);
+    return finishFacet(req, "body", result);
   }
 
   return undefined;

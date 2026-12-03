@@ -994,7 +994,11 @@ describe("layered validation keeps input no earlier stage validated", () => {
           const res = await request(app, facet);
 
           expect(res.status).toBe(200);
-          const merged = validatesB ? expected : { a: "x", b: "7", c: "z" };
+          const merged = validatesB
+            ? expected
+            : facet === "params"
+              ? { a: "x", b: "7", c: "z" }
+              : { a: "x" };
           expect(seen).toEqual({ fromReq: merged, fromArgs: merged });
         },
       );
@@ -1025,7 +1029,7 @@ describe("layered validation keeps input no earlier stage validated", () => {
 
     await app.request("http://localhost/lv?a=x&keep=1");
 
-    expect(seen).toEqual({ a: "X", keep: "1" });
+    expect(seen).toEqual({ a: "X" });
   });
 
   it("still rejects when the later stage cannot find its input", async () => {
@@ -1039,5 +1043,59 @@ describe("layered validation keeps input no earlier stage validated", () => {
     const res = await app.request("http://localhost/lv?a=x");
 
     expect(res.status).toBe(422);
+  });
+
+  it("passes post-validation params and query to middleware args and validates downstream against raw", async () => {
+    let mwSeen: { params: unknown; query: unknown } | undefined;
+    let routeSeen: { params: unknown; query: unknown } | undefined;
+
+    const stripAndCoercePage: StandardSchemaV1<unknown, { page: number }> = {
+      "~standard": {
+        version: 1,
+        vendor: "test",
+        validate: (value: unknown) => ({
+          value: { page: Number((value as Record<string, unknown>).page) },
+        }),
+      },
+    };
+
+    const rawStringPage: StandardSchemaV1<unknown, { page: string }> = {
+      "~standard": {
+        version: 1,
+        vendor: "test",
+        validate: (value: unknown) => {
+          const page = (value as Record<string, unknown>).page;
+          if (typeof page !== "string") {
+            return { issues: [{ message: "expected raw string page", path: ["page"] }] };
+          }
+          return { value: { page } };
+        },
+      },
+    };
+
+    const mw = t
+      .middleware("/*")
+      .params(createNumberCoerceSchema("id"))
+      .query(stripAndCoercePage)
+      .handler(async (args, next) => {
+        mwSeen = { params: (args as any).params, query: (args as any).query };
+        return next();
+      });
+
+    const route = t
+      .get("/items/:id")
+      .use(mw)
+      .query(rawStringPage)
+      .handler(({ req }) => {
+        routeSeen = { params: req.params, query: req.query };
+        return Response.json({ ok: true });
+      });
+
+    const app = createTaserApp({ routes: { "/items/:id": { GET: { route } } } });
+    const res = await app.request("http://localhost/items/42?page=2&extra=ignored");
+
+    expect(res.status).toBe(200);
+    expect(mwSeen).toEqual({ params: { id: 42, _splat: "items/42" }, query: { page: 2 } });
+    expect(routeSeen).toEqual({ params: { id: 42 }, query: { page: "2" } });
   });
 });

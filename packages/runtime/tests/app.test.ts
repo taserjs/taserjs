@@ -46,7 +46,7 @@ describe("createTaserApp and Hono runtime dispatch", () => {
     expect(data).toEqual({ message: "hello world", method: "GET" });
   });
 
-  it("extracts req.params and req.query from canonical route path", async () => {
+  it("extracts req.params from canonical route path and keeps unvalidated req.query empty", async () => {
     const userRoute = t.get("/users/:id").handler(({ req }) => {
       return json({
         userId: req.params.id,
@@ -67,7 +67,7 @@ describe("createTaserApp and Hono runtime dispatch", () => {
     const res = await app.request("/users/42?filter=active");
     expect(res.status).toBe(200);
     const data = await res.json();
-    expect(data).toEqual({ userId: "42", filter: "active" });
+    expect(data).toEqual({ userId: "42" });
   });
 
   it("handles optional path parameters with :category? syntax derived from {-$category} route file", async () => {
