@@ -1,0 +1,178 @@
+---
+title: Troubleshooting
+description: "Map common Taser.js compiler errors, runtime failures, and 4xx/5xx responses to their cause and fix."
+icon: Wrench
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+Every entry below is keyed by the message you will actually see, either from `taser generate`, `tsc`,
+or an HTTP response. Start by searching this page for the exact text.
+
+---
+
+## 1. `taser generate` Errors
+
+| Message | Cause | Fix |
+| :--- | :--- | :--- |
+| `Route path mismatch: file resolves to "/x" but exports t.get("/y")` | The literal path string disagrees with the file's location. | Make them identical, or delete the string and re-run `taser generate --watch` to regenerate it. |
+| `Invalid layout file: Layout files cannot have trailing underscores` | You used `segment_` breakout syntax on a layout. Breakouts are route-only. | Retype the file as a route (`admin/health_.get.ts`), or use a pathless group (`_auth.ts`) for parallel chains. |
+| `Bracket syntax "[...]" is exclusively reserved for literal character escaping` | You came from another router and wrote `[...slug]`. | Use `$.get.ts` for a catch-all splat, or `$slug.get.ts` for a single dynamic segment. |
+| `Duplicate route: /users defined by both users.get.ts and users/$id.get.ts` | Flat and nested forms of the same endpoint both exist. | Keep one. Dots and folders are equivalent, so defining both is always a collision. |
+| `Sibling layout collision: admin.ts and admin/$.ts both target /admin/*` | Two ways of declaring the same branch layout. | Keep exactly one of them. |
+
+<Callout type="info" title="Regenerate before you diagnose anything else">
+  `routes.gen.ts` is generated and is not committed. A stale or missing manifest produces confusing
+  type errors that have nothing to do with your code. Run `taser generate` first, then `tsc`.
+</Callout>
+
+---
+
+## 2. TypeScript Errors
+
+### `Argument of type '"/admin"' is not assignable to parameter of type '"/*" | "/admin/*" | ...'`
+
+You called `middleware()` with a layout ID that is not a generated `LayoutTree` key. The keys include
+the `/*` suffix:
+
+```ts
+// ❌ does not compile
+const guard = middleware("/admin", handler);
+
+// ✅ correct
+const guard = middleware("/admin/*", handler);
+```
+
+The valid IDs are exactly the strings you pass to `t.layout()`, and they are visible in the generated
+`LayoutTree` type in `src/.taserjs/routes.gen.ts`.
+
+### `Property 'use' does not exist on type 'RouteValidationBuilder<...>'`
+
+You chained `.use()` after a schema method. `RouteBuilder` has three phases and `.use()` is only
+available in the first:
+
+```ts
+// ❌ .use() is gone once .body() is chained
+t.post("/x").body(schema).use(guard).handler(fn);
+
+// ✅ middleware first, then schemas
+t.post("/x").use(guard).body(schema).handler(fn);
+```
+
+### `Property 'X' does not exist on type '{}'` inside a handler
+
+`state` and services are only typed when the generated manifest can see the ancestor layout. Two
+common causes:
+
+1. **The manifest is stale.** Re-run `taser generate`.
+2. **`.taserjs/` is not in your `tsconfig.json`.** The ambient augmentation is picked up only if the
+   generated file is part of the program:
+
+   ```json title="tsconfig.json"
+   {
+     "compilerOptions": { "strict": true, "noEmit": true },
+     "include": ["src/**/*", "src/.taserjs/**/*", "taserjs.config.ts"]
+   }
+   ```
+
+   `"include": ["src/**/*"]` happens to cover it, but a narrower `include` or a `rootDir` mistake
+   silently drops it.
+
+### `Cannot mount layout-scoped middleware: route "..." is outside layout branch "..."`
+
+This error is working as intended: the middleware is bound to a branch and you mounted it elsewhere.
+Move the `.use()` call under the correct layout, or convert the middleware to `.requires<>()` if it
+genuinely belongs on several branches.
+
+### `Property 'user' does not exist` when reading `state` in a layout-scoped middleware
+
+The middleware's branch has no layout that provides that state yet. Add the layout first
+(`src/routes/admin.ts` calling `next({ user })`), regenerate, then reference `state.user`.
+
+### `Argument of type '"multipart"' is not assignable to parameter of type 'BodyMode | undefined'`
+
+There is no `"multipart"` mode. The union is `"json" | "form" | "urlencoded" | "text" | "raw"`, and
+`"form"` accepts both `multipart/form-data` and urlencoded bodies:
+
+```ts
+t.post("/avatars").body(schema, "form");
+```
+
+### `Property 'alg' is missing` on `jwk()` / `jwt()`
+
+Hono requires an explicit algorithm allow-list. Always pass it:
+
+```ts
+jwk({ jwks_uri: "https://.../.well-known/jwks.json", alg: ["RS256"] });
+```
+
+---
+
+## 3. Runtime Responses
+
+| Response | Where it comes from | Fix |
+| :--- | :--- | :--- |
+| `404` on a route you just added | Stale manifest, or the file has no recognised verb suffix. | Check the suffix is one of `.get/.post/.put/.patch/.delete/.options/.query/.any/.all`, then regenerate. |
+| `415 Unsupported Media Type` on a `POST` | The request `Content-Type` does not match the declared `.body()` mode. | Send the matching header, or relax the mode to `"raw"`. |
+| `422` with `{ errors: [...] }` | A `.params()`, `.query()`, or `.body()` schema rejected the input. | Read `errors[]`; it is the Standard Schema issue list, with `path` and `message` per issue. |
+| `500` with `ResponseValidationError` | `.returns()` declared a shape the handler did not produce. | Fix the handler, or correct the schema. This bypasses `.onError()`. |
+| `401`/`403` that you did not write | A layout or built-in auth middleware short-circuited. | Confirm the layout is mounted on the right branch, and check the token `alg`. |
+| Handler never runs, response is the middleware's | A middleware returned without calling `next()`. | A middleware must `return next(...)` to continue the pipeline. |
+
+<Callout type="warn" title="Validation errors never reach .onError()">
+  `ValidationError`, `ResponseValidationError`, and `UnsupportedMediaTypeError` are answered with
+  built-in envelopes before your `.onError()` handler runs. To reshape them, catch them in a layout
+  middleware with `try/catch` around `await next()`. See
+  [Error Handling](/docs/guides/responses/error-handling).
+</Callout>
+
+---
+
+## 4. Client Errors
+
+### `Missing path param "id"`
+
+Every dynamic segment must be supplied through `param` on the call, not in the URL string. The key is
+the bare parameter name, without the `_` property prefix:
+
+```ts
+// ❌
+await api.users._id.$get();
+// ✅
+await api.users._id.$get({ param: { id: "usr_123" } });
+```
+
+### `Invalid client method path: users.$id`
+
+`$` is reserved for method suffixes (`$get`, `$post`, …). Dynamic segments use `_`:
+
+```ts
+await api.users._id.$get({ param: { id: "usr_123" } });
+```
+
+### Client types are `unknown`
+
+`res.json()` falls back to `unknown` when the route neither declares `.returns()` nor returns a
+recognised reply helper. Add `.returns({ 200: schema })` or return `json(...)` / `created(...)` rather
+than a bare `new Response(...)`.
+
+---
+
+## 5. Deployment Errors
+
+| Symptom | Cause | Fix |
+| :--- | :--- | :--- |
+| `process is not defined` on Workers | Boot context touched `process.env` in a non-Node runtime. | Read configuration through the platform binding, and keep `process.env` use behind a Node-only host. |
+| Express or Fastify host fails on `cloudflare-module` | Node HTTP APIs are unavailable in `workerd`. | Use a Fetch-native host (`hono`, `elysia`), or deploy with `node-server`. |
+| `routes.gen.ts` missing in CI | It is generated and git-ignored. | Run `taser generate && tsc --noEmit` as the CI gate, not `tsc` alone. |
+| Cookies silently not set | No `cookie({ secret })` on an ancestor layout. | Mount the cookie middleware on the layout that wraps the route. |
+| Signed cookies invalid after deploy | The secret changed between environments, or is under 32 bytes. | Set one stable 32+ byte secret per environment. |
+
+---
+
+## 6. Related
+
+- [File Conventions](/docs/reference/file-conventions) — the grammar these errors are enforcing.
+- [Middlewares](/docs/guides/pipeline/middlewares) — branch IDs and the `.use()` ordering rule.
+- [Error Handling](/docs/guides/responses/error-handling) — reshaping built-in envelopes.
+- [Config](/docs/reference/config) — the CI typecheck workflow that prevents most of these.

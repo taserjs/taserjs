@@ -1,0 +1,68 @@
+---
+title: Next.js App Router
+description: "Mount a file-based Taser.js REST API under /api in Next.js 15+ App Router using @taserjs/plugin/next."
+icon: Box
+---
+
+Use **Next.js App Router** for React Server Components and UI while delegating `/api/*` to Taser.js for cascading layout auth, Standard Schema validation, and a typed `@taserjs/client`.
+
+---
+
+## 1. Scaffold
+
+```bash
+pnpm create taserjs@latest my-app --framework nextjs -y
+```
+
+---
+
+## 2. Manual Wiring
+
+1. **Wrap `next.config.ts` with `createTaser()` from `@taserjs/plugin/next`:**
+
+```ts title="next.config.ts"
+import type { NextConfig } from "next";
+import { createTaser } from "@taserjs/plugin/next";
+
+const withTaser = createTaser();
+const nextConfig: NextConfig = {};
+
+export default withTaser(nextConfig);
+```
+
+2. **Set `basePath("/api")` in `src/server/taser.ts`:**
+
+```ts title="src/server/taser.ts"
+import { defineTaser } from "@taserjs/router";
+import { context } from "./context.js";
+
+export default defineTaser().basePath("/api").context(context);
+```
+
+3. **Mount the App Router catch-all at `src/app/api/[[...slug]]/route.ts`:**
+
+```ts title="src/app/api/[[...slug]]/route.ts"
+import { app } from "@/server/.taserjs/routes.gen";
+
+const handler = (req: Request) => app.fetch(req);
+
+export const GET = handler;
+export const POST = handler;
+export const PUT = handler;
+export const PATCH = handler;
+export const DELETE = handler;
+export const OPTIONS = handler;
+```
+
+---
+
+## 3. Calling the Typed Client
+
+```ts title="src/client.ts"
+import { createClient } from "@taserjs/client";
+import type { AppManifest } from "@/server/.taserjs/routes.gen";
+
+export const api = createClient<AppManifest>({ baseUrl: "/api" });
+```
+
+In Client Components, call `api.users.$get()`. In Server Components on the same host, pass an absolute `baseUrl` (or call your service layer directly).

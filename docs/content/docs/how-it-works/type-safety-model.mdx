@@ -1,0 +1,92 @@
+---
+title: Type-Safety Model
+description: "Why Taser.js uses literal path strings, how LayoutHierarchy cascades types down the filesystem, phased builder lockouts, and zero-codegen RPC inference."
+icon: Shield
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Taser.js achieves end-to-end type safety without global `Variables` generics, manual route registries, or OpenAPI codegen steps. Four design decisions make this work together.
+
+---
+
+## 1. Why Route Files Pass a Literal Path String
+
+Every route and layout passes a canonical URL pattern as its first argument:
+
+```ts
+// src/routes/admin/reports.post.ts
+export default t.post("/admin/reports").handler(({ state }) => { ... });
+```
+
+If you've used **TanStack Router**, you've seen this exact pattern (`createFileRoute('/admin/reports')`). TypeScript cannot inspect the host filesystem directly during typechecking, so the literal string `"/admin/reports"` acts as the **compile-time anchor** linking this file to its entry in `src/.taserjs/routes.gen.ts`.
+
+In practice, you never maintain this string manually:
+- Creating an empty route file while `pnpm dev` is running auto-scaffolds the synced `t.<verb>("...")` boilerplate.
+- Running `taser generate` fills in empty files and flags any mismatch between a file's disk path and its literal string.
+
+---
+
+## 2. How `LayoutHierarchy` Cascades Types
+
+In `src/.taserjs/routes.gen.ts`, `@taserjs/plugin` emits an ambient `LayoutHierarchy` mapping that records every layout's parent chain by layout ID:
+
+```text
+/* ($.ts)  ──►  /admin/* (admin.ts)  ──►  /admin/reports (reports.post.ts)
+```
+
+When you write `t.post("/admin/reports")`, TypeScript walks `LayoutHierarchy` upward at the type level and unions/merges:
+- Every ancestor layout's `state` patches (`next({ user })`)
+- Every ancestor layout's `next.provide` services (`{ cookies }`)
+- Every ancestor layout's validated input schemas (`.params()`, `.query()`, `.body()`)
+
+The result flows directly into `.handler(({ req, ctx, state, ...services }) => ...)` with zero type assertions.
+
+---
+
+## 3. Branch-Scoped Middleware & Phased Builder Lockouts
+
+Two compile-time guardrails prevent entire classes of middleware bugs:
+
+### Branch-Scoped `middleware()` & `.requires<>()`
+When you define `middleware("/admin/*", ...)` (or declare `.requires<{ state: { orgId: string } }>()`), TypeScript binds that middleware to the `/admin/*` branch or required facets. Mounting it on a public route is a **compile error in `tsc`**, not a runtime `undefined` crash in production.
+
+### Phased `RouteBuilder` Lockout
+A `RouteBuilder` progresses through three strict phases:
+
+1. **Middleware Phase (`.use(...)`)**: Must come first.
+2. **Schema & Contract Phase (`.params()`, `.query()`, `.body()`, `.returns()`)**: Once any schema or `.returns()` is chained, `.use()` is **removed from the type** (locked out).
+3. **Handler Phase (`.handler(...)`)**: Terminal step.
+
+Locking `.use()` after schemas guarantees that middleware always runs *before* terminal route validation, and that middleware-provided `state` is always available when schemas or handlers execute.
+
+---
+
+## 4. Zero-Codegen RPC Inference (`AppManifest`)
+
+`src/.taserjs/routes.gen.ts` exports a composite `AppManifest` type combining `RouteManifest` and `LayoutManifest`. When your frontend imports `type { AppManifest }` and passes it to `createClient<AppManifest>()`:
+
+- Path segments map to a nested proxy (`api.admin.reports.$post(...)`).
+- Dynamic segments are addressed with an `_` prefix and receive values through `param` (`api.users._id.$get({ param: { id: "123" } })`).
+- Request inputs (`params`, `query`, `body`) are inferred from each route's Standard Schemas.
+- Response `.json()` types are inferred directly from `.returns()` contracts (if declared) or from the handler's `reply` return type.
+
+Because `AppManifest` is pure TypeScript type inference over your route files, changing a backend route immediately surfaces type errors in frontend callers with no separate OpenAPI build step.
+
+---
+
+## Further Reading
+
+<Cards>
+  <Card
+    title="Cascading Layouts"
+    href="/docs/guides/pipeline/layouts"
+    description="Put layout hierarchies, pathless layouts, and breakout routes to work."
+  />
+  <Card
+    title="Reusable Middleware"
+    href="/docs/guides/pipeline/middlewares"
+    description="Write branch-scoped middleware() and .requires<>() preconditions."
+  />
+</Cards>

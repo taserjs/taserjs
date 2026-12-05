@@ -1,0 +1,144 @@
+---
+title: Layouts
+description: "Wrap a URL subtree with shared middleware using $.ts, admin.ts, pathless _group layouts, and breakout routes."
+icon: Layers
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+import { Files, Folder, File } from "@/components/files";
+
+A layout runs middleware once for an entire URL subtree. Any file in `src/routes/` **without** a verb suffix is a layout, and it wraps every route beneath it.
+
+The difference from a route is what each produces: a route answers one path with a `Response`, while a layout answers *nothing* — it either calls `next()` to continue the pipeline or returns early to short-circuit it.
+
+This page covers the four ways to place a layout. Moving typed data from a layout into its children is covered separately in [Cascading Types](/docs/guides/data-flow/cascading-types).
+
+---
+
+## 1. Root & Branch Layouts
+
+Any file in `src/routes/` without an HTTP verb suffix (`.get.ts`, `.post.ts`, etc.) is a **layout**:
+
+- **Root layout (`src/routes/$.ts`)** wraps every route in the app (`t.layout("/*")`).
+- **Sibling layout (`src/routes/admin.ts`)** or **nested layout (`src/routes/admin/$.ts`)** wraps both `/admin` and all `/admin/*` child routes (`t.layout("/admin/*")`).
+
+```ts title="src/routes/admin.ts"
+import { t } from "@taserjs/router";
+import { unauthorized } from "@taserjs/router/reply";
+
+export default t.layout("/admin/*").use(async ({ ctx, req }, next) => {
+  const token = req.headers.get("authorization");
+  const user = token ? await ctx.db.verifyToken(token) : null;
+  if (!user) return unauthorized({ message: "Unauthorized" });
+
+  // Merges `user` into `state` for every child under /admin/*
+  return next({ user });
+});
+```
+
+<Callout type="warn" title="Sibling vs. Nested Layout">
+  Choose either `src/routes/admin.ts` OR `src/routes/admin/$.ts` for the same segment. Defining both
+  is a route collision error at build time.
+</Callout>
+
+---
+
+## 2. Nested Layouts
+
+Layouts stack. A file at `admin/billing.ts` wraps everything under `/admin/billing/*`, inside whatever `admin.ts` already applied:
+
+```text
+src/routes/
+├── $.ts                    root layout, wraps everything
+├── admin.ts                wraps /admin/*
+└── admin/billing.ts        wraps /admin/billing/*, inside admin.ts
+```
+
+Execution runs outermost to innermost. Each layout sees the `state` its ancestors set and can add more before calling `next()`.
+
+<Callout type="info" title="Passing data down">
+  `next({ org })` adds to `state` for every child route. See
+  [Cascading Types](/docs/guides/data-flow/cascading-types) for the full mechanism and the
+  difference between `next(...)` and `next.provide(...)`.
+</Callout>
+
+---
+
+## 3. Validating Inputs in a Layout
+
+Layouts can chain `.params()`, `.query()`, or `.body()` just like routes. Validated inputs merge into `req` for all child routes:
+
+```ts title="src/routes/orgs/$orgId.ts"
+import { t } from "@taserjs/router";
+import { z } from "zod";
+
+export default t
+  .layout("/orgs/:orgId/*")
+  .params(z.object({ orgId: z.string().uuid() }))
+  .use(async ({ req, ctx }, next) => {
+    const org = await ctx.db.findOrg(req.params.orgId);
+    return next({ org });
+  });
+```
+
+---
+
+## 4. Pathless Layouts (`_segment`)
+
+Prefix a layout file and folder with `_` to group routes under shared middleware **without adding a URL segment**:
+
+```text
+src/routes/
+├── _authenticated.ts           # Pathless layout (does not add /_authenticated to URL)
+└── _authenticated/
+    ├── profile.get.ts          # Serves GET /profile
+    └── settings.patch.ts       # Serves PATCH /settings
+```
+
+Inside `_authenticated.ts`, pass the pathless layout ID:
+
+```ts title="src/routes/_authenticated.ts"
+import { t } from "@taserjs/router";
+import { unauthorized } from "@taserjs/router/reply";
+
+export default t.layout("/_authenticated/*").use(async ({ ctx, req }, next) => {
+  const session = await ctx.auth.getSession(req.headers);
+  if (!session) return unauthorized();
+  return next({ session });
+});
+```
+
+---
+
+## 5. Breaking Out of a Layout (`segment_`)
+
+Append a trailing `_` to a segment in a route filename to **skip that segment's layout** while keeping the same URL path:
+
+- `src/routes/admin/health_.get.ts` -> serves `GET /admin/health`, **bypassing** `admin.ts` (still wrapped by root `$.ts`).
+- `src/routes/health_.get.ts` -> serves `GET /health`, **bypassing** root `$.ts` completely (empty layout chain).
+
+```ts title="src/routes/admin/health_.get.ts"
+import { t } from "@taserjs/router";
+import { ok } from "@taserjs/router/reply";
+
+// Public health check under /admin/health without admin auth
+export default t.get("/admin/health").handler(() => ok({ status: "ok" }));
+```
+
+---
+
+## Next Guides
+
+<Cards>
+  <Card
+    title="Reusable Middleware"
+    href="/docs/guides/pipeline/middlewares"
+    description="Bind middleware('/admin', ...) and .requires<>() preconditions enforced by tsc."
+  />
+  <Card
+    title="Context & Injected Services"
+    href="/docs/guides/data-flow/cascading-types"
+    description="Separate createContext() singletons from next.provide() services."
+  />
+</Cards>

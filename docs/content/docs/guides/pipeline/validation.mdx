@@ -1,0 +1,156 @@
+---
+title: Validation
+description: "Validate path params, query strings, JSON bodies, and multipart file uploads using Zod, Valibot, ArkType, or any Standard Schema v1 library."
+icon: SquareCheck
+---
+
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Taser.js validates `req.params`, `req.query`, and `req.body` natively using any **Standard Schema v1** library (Zod, Valibot, ArkType, and others).
+
+<Callout type="info" title="Headers Stay Raw">
+  `req.headers` is a raw Web `Headers` accessor (`req.headers.get("authorization")`) and is
+  intentionally not subject to schema validation.
+</Callout>
+
+---
+
+## 1. Path & Query Parameters
+
+Chain `.params()` and `.query()` before `.handler()`. Coerce query strings to numbers or booleans inside your schema:
+
+<Tabs items={["Zod", "Valibot", "ArkType"]} groupId="validator" persist>
+  <Tab value="Zod">
+    ```ts title="src/routes/orgs/$orgId/members.get.ts"
+    import { t } from "@taserjs/router";
+    import { json } from "@taserjs/router/reply";
+    import { z } from "zod";
+
+    export default t
+      .get("/orgs/:orgId/members")
+      .params(z.object({ orgId: z.string().uuid() }))
+      .query(
+        z.object({
+          page: z.coerce.number().int().min(1).default(1),
+          activeOnly: z.coerce.boolean().default(false),
+        }),
+      )
+      .handler(({ req }) => {
+        return json({
+          orgId: req.params.orgId,
+          page: req.query.page,
+          activeOnly: req.query.activeOnly,
+        });
+      });
+    ```
+  </Tab>
+  <Tab value="Valibot">
+    ```ts title="src/routes/orgs/$orgId/members.get.ts"
+    import { t } from "@taserjs/router";
+    import { json } from "@taserjs/router/reply";
+    import * as v from "valibot";
+
+    export default t
+      .get("/orgs/:orgId/members")
+      .params(v.object({ orgId: v.pipe(v.string(), v.uuid()) }))
+      .query(
+        v.object({
+          page: v.fallback(v.pipe(v.string(), v.transform(Number), v.integer()), 1),
+        }),
+      )
+      .handler(({ req }) => json({ orgId: req.params.orgId, page: req.query.page }));
+    ```
+  </Tab>
+  <Tab value="ArkType">
+    ```ts title="src/routes/orgs/$orgId/members.get.ts"
+    import { t } from "@taserjs/router";
+    import { json } from "@taserjs/router/reply";
+    import { type } from "arktype";
+
+    export default t
+      .get("/orgs/:orgId/members")
+      .params(type({ orgId: "string.uuid" }))
+      .query(type({ "page?": "string.integer.parse >= 1 = 1" }))
+      .handler(({ req }) => json({ orgId: req.params.orgId, page: req.query.page }));
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## 2. Request Bodies & Body Modes
+
+`.body(schema, mode?)` defaults to JSON parsing (`"json"`). Pass a `BodyMode` as the second argument to handle other payload types:
+
+| Mode | Accepted `Content-Type` | Parsed result |
+| :--- | :--- | :--- |
+| `"json"` (default) | `application/json`, `*/*+json` | Parsed JSON value |
+| `"form"` | `multipart/form-data` or `application/x-www-form-urlencoded` | Fields + `File` / `File[]` for multipart |
+| `"urlencoded"` | `application/x-www-form-urlencoded` only | Form fields object |
+| `"text"` | `text/*` | Raw string |
+| `"raw"` | Any | The untouched `Request` object |
+
+The `BodyMode` union is exactly `"json" | "form" | "urlencoded" | "text" | "raw"`. There is **no `"multipart"` mode** — use `"form"`, which accepts both multipart and urlencoded bodies.
+
+Mismatched `Content-Type` headers automatically return **415 Unsupported Media Type**. Omitting `mode` entirely makes the runtime detect the body type from the request's `Content-Type` header.
+
+---
+
+## 3. File Uploads & Client `formBody()`
+
+Use `"form"` with `z.instanceof(File)` on the server, and `formBody()` from `@taserjs/client` on the frontend:
+
+```ts title="src/routes/avatars.post.ts"
+import { t } from "@taserjs/router";
+import { created } from "@taserjs/router/reply";
+import { z } from "zod";
+
+export default t
+  .post("/avatars")
+  .body(
+    z.object({
+      label: z.string().min(1),
+      file: z.instanceof(File),
+    }),
+    "form",
+  )
+  .handler(async ({ req }) => {
+    return created({
+      label: req.body.label,
+      filename: req.body.file.name,
+      bytes: req.body.file.size,
+    });
+  });
+```
+
+```ts title="src/upload.ts"
+import { createClient, formBody } from "@taserjs/client";
+import type { AppManifest } from "./.taserjs/routes.gen.js";
+
+const api = createClient<AppManifest>({ baseUrl: "http://localhost:3000" });
+
+export function uploadAvatar(file: File) {
+  return api.avatars.$post({
+    body: formBody({ label: "Profile", file }),
+  });
+}
+```
+
+---
+
+## Next Guides
+
+<Cards>
+  <Card
+    title="Cascading Types"
+    href="/docs/guides/data-flow/cascading-types"
+    description="Hand validated input and typed state down to child routes."
+  />
+  <Card
+    title="Error Handling"
+    href="/docs/guides/responses/error-handling"
+    description="Customize the 422 envelope that fires when a schema fails."
+  />
+</Cards>

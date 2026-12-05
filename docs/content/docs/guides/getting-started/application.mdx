@@ -1,0 +1,114 @@
+---
+title: Application
+description: "Define your Taser.js application with defineTaser() (also exported as t.app), mount a basePath, and attach boot and per-request context with createContext()."
+icon: Box
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+Every Taser.js project has exactly one application definition. It is the file your bundler and CLI look for — `src/taser.ts` by default — and it default-exports `defineTaser()`.
+
+This page covers what goes in that file. For how the definition is compiled into a runnable app, see [Architecture](/docs/how-it-works/architecture).
+
+---
+
+## 1. Create the Definition
+
+```ts title="src/taser.ts"
+import { defineTaser } from "@taserjs/router";
+
+import { context } from "./context.js";
+
+export default defineTaser().context(context);
+```
+
+`defineTaser()` returns an uninstantiated `TaserDefinition`: it describes configuration and imports no routes. Your route files are discovered separately and composed in at build time.
+
+<Callout type="info" title="`t.app` is an alias">
+  `t.app` and `defineTaser` are the same function. Both are exported from `@taserjs/router`, so
+  `export default t.app().context(context)` is equivalent.
+</Callout>
+
+---
+
+## 2. Set a `basePath`
+
+When the API is mounted under a prefix (the common case for fullstack frameworks), declare it here — **not** on the plugin options:
+
+```ts title="src/taser.ts"
+export default defineTaser().basePath("/api").context(context);
+```
+
+With `basePath("/api")`, a `src/routes/users.get.ts` route serves `GET /api/users`. Every layout guard, validation error, and 404 applies under that prefix.
+
+---
+
+## 3. Attach Context
+
+Context is split into two layers that both merge onto `ctx` in every layout, middleware, and handler:
+
+| Layer | Runs | Use for |
+| :--- | :--- | :--- |
+| `boot` | Once at startup (or serverless cold start) | Database pools, HTTP clients, loggers, config |
+| `request` | Once per incoming request | Request IDs, timestamps, tenancy resolved from headers |
+
+```ts title="src/context.ts"
+import { createContext } from "@taserjs/router";
+import { dbPool } from "./db.js";
+import { logger } from "./logger.js";
+
+export const context = createContext({
+  boot: () => ({
+    db: dbPool,
+    logger,
+  }),
+  request: (req) => ({
+    requestId: req.headers.get("x-request-id") ?? crypto.randomUUID(),
+    receivedAt: Date.now(),
+  }),
+});
+```
+
+Handlers then read both as siblings:
+
+```ts
+export default t.get("/orders").handler(async ({ ctx }) => {
+  ctx.logger.info({ requestId: ctx.requestId }, "fetching orders");
+  return json(await ctx.db.orders.findMany());
+});
+```
+
+<Callout type="warn" title="Reserved context keys">
+  `boot` and `request` cannot define keys named `req`, `ctx`, `state`, or `context`. `request`
+  should also not overwrite a key already defined in `boot`.
+</Callout>
+
+### A Note on `ctx.context`
+
+At runtime the underlying Hono `Context` is attached as `ctx.context`. It is deliberately omitted from the ambient types so handlers stay runtime-agnostic; library authors can assert it when they genuinely need the escape hatch.
+
+---
+
+## 4. Redirect Everything Else
+
+`onError` and `notFound` are also `defineTaser()` options, but they are covered with the rest of failure handling — see [Error Handling](/docs/guides/responses/error-handling).
+
+---
+
+## Complete Example
+
+```ts title="src/taser.ts"
+import { defineTaser } from "@taserjs/router";
+
+import { context } from "./context.js";
+
+export default defineTaser()
+  .basePath("/api")
+  .context(context)
+  .onError((error) => {
+    console.error(error);
+    return new Response("Internal Server Error", { status: 500 });
+  });
+```
+
+The next step is adding endpoints — see [Routing](/docs/guides/getting-started/routing).

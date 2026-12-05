@@ -1,4 +1,0 @@
-{
-  "title": "Framework Adapters",
-  "pages": ["standalone", "fetch-native", "express", "fastify"]
-}

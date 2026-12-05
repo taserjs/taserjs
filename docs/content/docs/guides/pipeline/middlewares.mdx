@@ -1,0 +1,166 @@
+---
+title: Middlewares
+description: "Write reusable middleware with middleware(), attach it to a layout or a single route with .use(), and use .requires<>() so tsc rejects mis-mounted guards."
+icon: Shield
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+A middleware is any function passed to `.use()` — whether an inline callback or a reusable unit. It receives the handler facets plus `next`, and must return a `Response`.
+
+```ts
+// Inline: the callback is the middleware
+t.layout("/*").use(async ({ ctx }, next) => {
+  const res = await next();
+  res.headers.set("x-request-id", ctx.requestId);
+  return res;
+});
+```
+
+Inline works for one-off logic. When the same logic is needed in several places, extract it with `middleware()` so it can be reused, branch-scoped, and type-checked.
+
+In Express or Hono, nothing stops you mounting `requireActiveUser` on a public route where `user` was never populated — a runtime `Cannot read properties of undefined` crash. Taser.js catches that at **compile time**.
+
+---
+
+## 1. Attaching Middleware
+
+`.use()` is available on layouts and on routes, and can be chained:
+
+```ts
+// On a layout: runs for the whole subtree
+export default t.layout("/admin/*").use(requireActiveUser);
+
+// On a route: runs for that endpoint only
+export default t
+  .post("/admin/reports")
+  .use(requireActiveUser)
+  .use(auditLog)
+  .handler(({ state }) => created({ by: state.user.id }));
+```
+
+Chained calls run in the order written, outermost first.
+
+---
+
+## 2. Standalone Reusable Middleware
+
+Use `middleware()` with no branch argument for portable middleware that only depends on `ctx` or `req`:
+
+```ts title="src/middleware/request-timer.ts"
+import { middleware } from "@taserjs/router";
+
+export const requestTimer = middleware(async ({ ctx }, next) => {
+  const start = performance.now();
+  const res = await next();
+  res.headers.set("x-response-time", `${(performance.now() - start).toFixed(1)}ms`);
+  ctx.logger.info({ requestId: ctx.requestId }, "completed");
+  return res;
+});
+```
+
+You can mount `requestTimer` on any layout (`t.layout("/*").use(requestTimer)`) or route (`t.get("/...").use(requestTimer)`).
+
+---
+
+## 3. Branch-Scoped Middleware (`middleware("/branch/*", ...)`)
+
+Pass a layout branch ID as the first argument to bind a middleware to that subtree. It inherits the branch's `state`, `services`, and validated schemas, and **fails `tsc` if mounted anywhere else**:
+
+```ts title="src/middleware/require-active.ts"
+import { middleware } from "@taserjs/router";
+import { forbidden } from "@taserjs/router/reply";
+
+// Bound to the /admin/* layout branch (inherits `state.user` from src/routes/admin.ts)
+export const requireActiveUser = middleware("/admin/*", async ({ state }, next) => {
+  if (!state.user.isActive) {
+    return forbidden({ message: "Account suspended" });
+  }
+
+  return next({ userTier: state.user.tier });
+});
+```
+
+Mounting it inside `/admin/*` succeeds, while mounting it on a public route is a TypeScript error:
+
+```ts
+// ✅ src/routes/admin/reports.post.ts (compiles cleanly)
+export default t
+  .post("/admin/reports")
+  .use(requireActiveUser)
+  .handler(({ state }) => ...);
+
+// ❌ src/routes/public/ping.get.ts (tsc error: not under /admin/*)
+export default t
+  .get("/public/ping")
+  .use(requireActiveUser)
+  .handler(() => ...);
+```
+
+<Callout type="warn" title="Layout IDs are the generated LayoutTree keys, including `/*`">
+  The string you pass to `middleware()` must be a key of the generated `LayoutTree` — the same
+  string you pass to `t.layout()`. That includes the `/*` suffix. Use `"/admin/*"` for
+  `src/routes/admin.ts`, `"/*"` for the root `src/routes/$.ts`, and `"/_authenticated/*"` for the
+  pathless `src/routes/_authenticated.ts`.
+
+  Passing `"/admin"` without the suffix is a compile error:
+  `Argument of type '"/admin"' is not assignable to parameter of type '"/*" | "/admin/*" | ...'`.
+</Callout>
+
+---
+
+## 4. Structural Preconditions (`.requires<>()`)
+
+When you want a middleware to work across **multiple** branches (not just `/admin`), use `.requires<{ state?, services?, params?, query?, body? }>()` instead of a branch string. TypeScript verifies that ancestor layouts or preceding `.use()` calls satisfy the contract before allowing `.use()`:
+
+```ts title="src/middleware/require-role.ts"
+import { middleware } from "@taserjs/router";
+import { forbidden } from "@taserjs/router/reply";
+
+export function requireRole(role: "admin" | "editor") {
+  return middleware()
+    .requires<{ state: { user: { role: string } } }>()
+    .handler(({ state }, next) => {
+      if (state.user.role !== role) {
+        return forbidden({ message: `Requires ${role} role` });
+      }
+      return next({ verifiedRole: role });
+    });
+}
+```
+
+You can also require **provided services** (e.g., `services: { cookies: CookieJar }`), **validated params**, **query**, or **body**:
+
+```ts
+export const requireSessionCookie = middleware()
+  .requires<{ services: { cookies: { get: (name: string) => string | undefined } } }>()
+  .handler(({ cookies }, next) => {
+    const sid = cookies.get("sid");
+    if (!sid) return forbidden({ message: "Missing session cookie" });
+    return next({ sessionId: sid });
+  });
+```
+
+---
+
+## 5. Ordering Rule: `.use()` Before Schemas
+
+In `RouteBuilder`, `.use()` must be chained **before** `.params()`, `.query()`, `.body()`, and `.returns()`. Once any schema method is called, `.use()` is locked out at the type level so middleware always executes before route input validation.
+
+---
+
+## Next Guides
+
+<Cards>
+  <Card
+    title="Cascading Types"
+    href="/docs/guides/data-flow/cascading-types"
+    description="Forward typed state with next({ user }) and services with next.provide({ cookies })."
+  />
+  <Card
+    title="Built-in Middlewares"
+    href="/docs/guides/pipeline/built-in-middlewares"
+    description="CORS, JWT/JWKS, CSRF, body limits, ETags and compression, ready to mount."
+  />
+</Cards>

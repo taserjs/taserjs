@@ -1,0 +1,67 @@
+---
+title: React Router
+description: "Mount a file-based Taser.js REST API under /api in a React Router framework-mode app with a typed client for loaders."
+icon: Layers
+---
+
+Mount Taser.js under `/api` in **React Router** framework mode while keeping React Router loaders, actions, and SSR intact.
+
+---
+
+## 1. Scaffold
+
+```bash
+pnpm create taserjs@latest my-app --framework react-router -y
+```
+
+---
+
+## 2. Manual Wiring
+
+1. **Add `taser()` before `reactRouter()` in `vite.config.ts`:**
+
+```ts title="vite.config.ts"
+import { reactRouter } from "@react-router/dev/vite";
+import { taser } from "@taserjs/plugin/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [taser(), reactRouter()],
+});
+```
+
+2. **Set `basePath("/api")` in `app/server/taser.ts`:**
+
+```ts title="app/server/taser.ts"
+import { defineTaser } from "@taserjs/router";
+import { context } from "./context.js";
+
+export default defineTaser().basePath("/api").context(context);
+```
+
+3. **Mount the splat route in `app/routes/api.ts` and register it in `app/routes.ts`:**
+
+```ts title="app/routes/api.ts"
+import type { Route } from "./+types/api";
+import { app } from "../server/.taserjs/routes.gen";
+
+export const loader = ({ request }: Route.LoaderArgs) => app.fetch(request);
+export const action = ({ request }: Route.ActionArgs) => app.fetch(request);
+```
+
+```ts title="app/routes.ts"
+import { type RouteConfig, route } from "@react-router/dev/routes";
+
+export default [route("api/*", "routes/api.ts")] satisfies RouteConfig;
+```
+
+---
+
+## 3. Calling the Typed Client
+
+```ts title="app/api.ts"
+import { createClient } from "@taserjs/client";
+import type { AppManifest } from "./server/.taserjs/routes.gen";
+
+export const api = createClient<AppManifest>({ baseUrl: "/api" });
+```

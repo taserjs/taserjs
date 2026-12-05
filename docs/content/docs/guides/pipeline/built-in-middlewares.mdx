@@ -1,0 +1,96 @@
+---
+title: Built-in Middlewares
+description: "Configure first-party Taser.js middleware for CORS, JWT/JWKS authentication, security headers, CSRF, body limits, ETags, Server-Timing, and compression."
+icon: PackageCheck
+---
+
+Taser.js ships tree-shakeable, Web-Standard middlewares under `@taserjs/router/*` so you don't have to wrap common HTTP concerns yourself.
+
+---
+
+## 1. CORS (`@taserjs/router/middleware/cors`)
+
+Mount `cors()` on your root layout (`src/routes/$.ts`) or a specific branch:
+
+```ts title="src/routes/$.ts"
+import { t } from "@taserjs/router";
+import { cors } from "@taserjs/router/middleware/cors";
+
+export default t.layout("/*").use(
+  cors({
+    origin: ["https://app.example.com"],
+    credentials: true,
+  }),
+);
+```
+
+---
+
+## 2. JWT & JWKS Auth (`jwt` / `jwk`)
+
+Both `jwt()` and `jwk()` verify `Authorization: Bearer <token>` and inject the verified claims as `state.jwtPayload`:
+
+```ts title="src/routes/api.ts"
+import { t } from "@taserjs/router";
+import { jwk } from "@taserjs/router/middleware/jwk";
+
+type Claims = { sub: string; email: string };
+
+export default t.layout("/api/*").use(
+  jwk<Claims>({
+    jwks_uri: "https://your-auth-domain/.well-known/jwks.json",
+    // Required by Hono: the only asymmetric algorithms you will accept.
+    alg: ["RS256"],
+  }),
+);
+```
+
+> **`alg` is required on `jwk()`**
+>
+> Hono's JWKS middleware requires an explicit `alg` allow-list; omitting it is a type error.
+> Narrowing it to the algorithms your identity provider actually signs with also prevents
+> algorithm-confusion attacks. `jwt()` has the same requirement for its symmetric `alg`.
+
+For symmetric HMAC secrets, import `jwt` from `@taserjs/router/middleware/jwt` and pass `{ secret, alg: "HS256" }`.
+
+---
+
+## 3. Security & Utility Middlewares
+
+| Middleware | Import Path | Purpose |
+| :--- | :--- | :--- |
+| `cookie()` | `@taserjs/router/middleware/cookie` | Injects `cookies` jar service (`next.provide`) & signs cookies |
+| `secureHeaders()` | `@taserjs/router/middleware/secure-headers` | Sets CSP, HSTS, `X-Frame-Options`, etc. |
+| `csrf()` | `@taserjs/router/middleware/csrf` | Origin/Sec-Fetch-Site CSRF protection |
+| `bodyLimit()` | `@taserjs/router/middleware/body-limit` | Rejects oversized payloads (413) |
+| `etag()` | `@taserjs/router/middleware/etag` | Automatic `ETag` + `304 Not Modified` |
+| `timing()` | `@taserjs/router/middleware/timing` | Emits `Server-Timing` headers |
+| `compress()` | `@taserjs/router/middleware/compress` | Gzip / Deflate response compression |
+
+```ts title="src/routes/$.ts"
+import { t } from "@taserjs/router";
+import { secureHeaders } from "@taserjs/router/middleware/secure-headers";
+import { bodyLimit } from "@taserjs/router/middleware/body-limit";
+
+export default t
+  .layout("/*")
+  .use(secureHeaders())
+  .use(bodyLimit({ maxSize: 1024 * 1024 }));
+```
+
+---
+
+## Next Guides
+
+<Cards>
+  <Card
+    title="Validation"
+    href="/docs/guides/pipeline/validation"
+    description="Validate params, query, and bodies with any Standard Schema library."
+  />
+  <Card
+    title="Onion Transforms"
+    href="/docs/guides/responses/onion-transforms"
+    description="Post-process the Response these middlewares produce, with await next()."
+  />
+</Cards>

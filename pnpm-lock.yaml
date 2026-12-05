@@ -133,6 +133,31 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
+  docs/examples:
+    dependencies:
+      '@taserjs/client':
+        specifier: workspace:*
+        version: link:../../packages/client
+      '@taserjs/router':
+        specifier: workspace:*
+        version: link:../../packages/router
+      '@taserjs/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@taserjs/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
   examples/basic-app:
     dependencies:
       '@taserjs/client':
@@ -166,6 +191,9 @@ importers:
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   examples/bun-app:
     dependencies:

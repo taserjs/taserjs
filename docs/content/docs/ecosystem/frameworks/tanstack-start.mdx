@@ -1,0 +1,70 @@
+---
+title: TanStack Start
+description: "Mount a file-based Taser.js REST API under /api in TanStack Start, with typed client calls in loaders and TanStack Query."
+icon: Layers
+---
+
+Pair **TanStack Start** (SSR + `createServerFn` RPC) with a dedicated **Taser.js** REST API under `/api` when you want clean HTTP endpoints, cascading auth layouts, and a typed client for external consumers or mobile apps.
+
+---
+
+## 1. Scaffold
+
+```bash
+pnpm create taserjs@latest my-app --framework tanstack-start -y
+```
+
+---
+
+## 2. Manual Wiring
+
+1. **Add `taser()` to `vite.config.ts`** alongside `tanstackStart()`:
+
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import { taser } from "@taserjs/plugin/vite";
+
+export default defineConfig({
+  plugins: [taser(), tanstackStart()],
+});
+```
+
+2. **Set `basePath("/api")` in `src/server/taser.ts`:**
+
+```ts title="src/server/taser.ts"
+import { defineTaser } from "@taserjs/router";
+import { context } from "./context.js";
+
+export default defineTaser().basePath("/api").context(context);
+```
+
+3. **Mount the catch-all route in `src/routes/api/$.tsx`:**
+
+```tsx title="src/routes/api/$.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { app } from "../../server/.taserjs/routes.gen.js";
+
+export const Route = createFileRoute("/api/$")({
+  server: {
+    handlers: {
+      ANY: ({ request }) => app.fetch(request),
+    },
+  },
+});
+```
+
+---
+
+## 3. Calling the Typed Client
+
+Create `src/api.ts` using `AppManifest` from `src/server/.taserjs/routes.gen.ts`:
+
+```ts title="src/api.ts"
+import { createClient } from "@taserjs/client";
+import type { AppManifest } from "./server/.taserjs/routes.gen.js";
+
+export const api = createClient<AppManifest>({ baseUrl: "/api" });
+```
+
+Use `api` directly inside TanStack Router `loader` functions or `useQuery` hooks with full response inference.

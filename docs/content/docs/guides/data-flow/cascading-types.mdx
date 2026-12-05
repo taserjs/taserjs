@@ -1,0 +1,116 @@
+---
+title: Cascading Types
+description: "Pass typed data from a layout down to child routes: next({ ... }) cascades serializable state, next.provide({ ... }) injects services, and both are inferred with no casts."
+icon: GitBranch
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+A layout that authenticates but cannot tell its children who the user is has solved half the problem. Taser.js closes the gap by letting a layout push typed values downstream, where the type system carries them the rest of the way.
+
+There are two channels, and keeping them separate is what avoids `req.user as User` casts.
+
+| Channel | Call | Lands on | Use for |
+| :--- | :--- | :--- | :--- |
+| **State** | `next({ user })` | `state.user` | Serializable request data |
+| **Services** | `next.provide({ cookies })` | `cookies` (top-level) | Live objects, helpers, clients |
+
+---
+
+## 1. Cascading State
+
+Anything passed to `next({ ... })` merges into `state` for the remaining pipeline. Layouts execute outermost to innermost, so state accumulates:
+
+```text
+src/routes/
+├── $.ts                    ->  injects { requestId }
+├── admin.ts                ->  injects { user }   (reads ctx.db)
+└── admin/billing/
+    ├── billing.ts          ->  injects { org }    (reads state.user)
+    └── invoices.get.ts     ->  sees state.requestId + state.user + state.org
+```
+
+Each layer only names what it adds. `billing.ts` can read `state.user` because `admin.ts` above it declared it — and TypeScript knows that, so no assertion is needed:
+
+```ts title="src/routes/admin/billing.ts"
+import { t } from "@taserjs/router";
+
+export default t.layout("/admin/billing/*").use(async ({ ctx, state }, next) => {
+  // state.user is typed here; admin.ts put it there
+  const org = await ctx.db.findOrgForUser(state.user.id);
+  return next({ org });
+});
+```
+
+The terminal route receives the union of every ancestor:
+
+```ts title="src/routes/admin/billing/invoices.get.ts"
+export default t.get("/admin/billing/invoices").handler(({ state }) => {
+  // state.requestId, state.user, state.org — all inferred
+  return json({ org: state.org.slug, by: state.user.email });
+});
+```
+
+<Callout type="warn" title="State must be serializable">
+  Treat `state` as plain data: IDs, flags, roles, tenant keys. Live objects belong in services
+  (below) or in `ctx`. This keeps state safe to log and to forward across a boundary.
+</Callout>
+
+---
+
+## 2. Injecting Services
+
+`next.provide({ ... })` places values as **top-level handler arguments** rather than on `state`:
+
+```ts title="src/middleware/tenant-client.ts"
+import { middleware } from "@taserjs/router";
+
+export const withTenantClient = middleware("/tenants/*", async ({ ctx, state }, next) => {
+  const tenantDb = ctx.db.forTenant(state.tenantId);
+
+  return next.provide({ tenantDb });
+});
+```
+
+```ts title="src/routes/tenants/projects.get.ts"
+import { withTenantClient } from "../../middleware/tenant-client.js";
+
+export default t
+  .get("/tenants/projects")
+  .use(withTenantClient)
+  .handler(async ({ tenantDb }) => {
+    return json(await tenantDb.projects.list());
+  });
+```
+
+This is the same mechanism the built-in `cookie()` middleware uses to hand you a jar. Because `next.provide(...)` returns a `Promise<Response>`, you can also await it and post-process the response — which is exactly how cookies get flushed onto the outgoing headers:
+
+```ts
+return jar.flush(await next.provide({ cookies: jar }));
+```
+
+---
+
+## 3. Why Two Channels?
+
+| Question | Answer | Channel |
+| :--- | :--- | :--- |
+| Does it exist on every route? | Yes | `ctx` via `createContext` |
+| Does it only exist after a guard passes? | Yes | `state` |
+| Is it a live object or helper? | Yes | services via `next.provide` |
+
+Putting a live database client on `state` would make every `state` shape non-serializable and blur what a "logged in user" means. Keeping them apart means `state` stays plain data, while services stay interchangeable.
+
+---
+
+## 4. Where the Types Come From
+
+None of this requires importing a type. The generated `routes.gen.ts` emits a `LayoutHierarchy` mapping that records each layout's parent chain, and the route builder walks it at the type level to assemble the handler's arguments.
+
+That mechanism is explained in [Type-Safety Model](/docs/how-it-works/type-safety-model).
+
+---
+
+## Next
+
+Reuse the same guard across branches — see [Middlewares](/docs/guides/pipeline/middlewares). To keep it type-safe across several branches, use `.requires<>()`.

@@ -81,129 +81,110 @@ export const homeMetadata = createPageMetadata({
 });
 
 export const docsOpenGraphDescriptions: Record<string, string> = {
-  "": "Type-safe file-based routing for REST APIs. Quick start, routing guides, Standard Schema validation, runtime adapters, and auto-generated typed clients.",
-  "getting-started":
-    "Scaffold a production-ready typed API in seconds using create-taserjs with zero-config TypeScript, watch mode, and database presets.",
-  "getting-started/manual-installation":
-    "Step-by-step guide to installing and configuring Taser.js with Vite, Next.js, Nitro, and host pass-through dispatching (Web Standard, Express, Fastify).",
-  "getting-started/core-concepts":
-    "Master Taser.js architecture: four pillars, request lifecycle sequence, context injection, and compiler-enforced return contracts.",
-  "getting-started/migration":
-    "Incrementally migrate existing Express or Fastify APIs to Taser.js with zero downtime using the host pass-through architecture.",
-  "plugins/vite":
-    "Integrate Taser.js into Vite with virtual route modules, ambient type generation, instant HMR, and standalone deployment.",
-  "plugins/next":
-    "Configure the @taserjs/plugin/next bundler plugin for Next.js App Router compilation, options, and disk artifacts.",
-  "plugins/nitro":
-    "Deploy Taser.js across edge, serverless, and multi-cloud runtimes using the @taserjs/plugin/nitro module.",
-  "plugins/bundlers":
-    "Use Taser.js with Webpack, Rspack, Rollup, Rolldown, or Esbuild via @taserjs/plugin subpath exports.",
-  "fullstack/tanstack-start":
-    "Build fullstack React applications with TanStack Start and Taser.js. Type-safe data fetching in TanStack Router loaders and React Query.",
-  "fullstack/nextjs":
-    "Build fullstack Next.js 15+ App Router applications with a dedicated Taser.js REST API subsystem. Type-safe data fetching in RSC, Server Actions, and client hooks.",
-  "fullstack/nuxt":
-    "Mount a file-based Taser.js REST API under /api in a Nuxt 4 app, with a typed client for pages and components.",
-  "fullstack/sveltekit":
-    "Mount a file-based Taser.js REST API under /api in a SvelteKit app, with a typed client for load functions and components.",
-  "fullstack/react-router":
-    "Mount a file-based Taser.js REST API under /api in a React Router framework-mode app, with a typed client for loaders and components.",
-  "frameworks/standalone":
-    "Build standalone, zero-host HTTP APIs with pure Taser.js, Vite, and Nitro. Maximum throughput with web standards.",
-  "frameworks/fetch-native":
-    "Run Taser.js alongside any Web Standard or Fetch-native host framework (Hono, Elysia, HatTip, or Web Fetch) using host pass-through.",
-  "frameworks/express":
-    "Add Taser.js file-based routing to an Express application with seamless host pass-through dispatching.",
-  "frameworks/fastify":
-    "Pair Taser.js file routing with Fastify plugins and hooks using the host pass-through architecture.",
-  "routing/file-conventions":
-    "HTTP method suffixes, index routes, dynamic parameters ($id), optional parameters ({-$id}), splat catch-alls ($), and pathless layouts explained.",
-  "routing/defining-routes":
-    "Create GET, POST, PUT, PATCH, DELETE routes with fluent chaining, query, param, and body validation schemas.",
-  "routing/layouts-and-middleware":
-    "Scale API composition without losing types. Define scoped directory middleware and cascade typed state down folder trees.",
-  "routing/refactoring-handlers":
-    "Extract reusable route handlers and split route definitions into clean, modular units with zero type loss.",
-  "routing/context-and-state":
-    "Manage boot singletons and request-scoped metadata with createContext. Access standard Web Request objects and define typed application context.",
-  "validation/standard-schema":
-    "Validate query parameters, path params, request bodies, and file uploads using Zod, ArkType, Valibot, or any Standard Schema library.",
-  "validation/middleware-validation":
-    "Validate headers, auth tokens, and session context at the layout level before requests reach route handlers.",
-  "validation/handling-errors":
-    "Catch validation failures, extract detailed field issues, and format customized 422 Unprocessable Entity error payloads.",
-  "responses/reply-helpers":
-    "Send clean, status-discriminated HTTP responses with tree-shakeable json(), ok(), notFound(), and redirect().",
-  "responses/cookies":
-    "Mount cookie() middleware to get a Cookie Jar Instance. Read, set, sign, and delete HTTP cookies from handlers.",
-  "responses/response-contracts":
-    "Enforce strict compile-time return guarantees with .returns(). Guarantee 100% type safety and eliminate response drift.",
-  "responses/streaming-and-files":
-    "Stream Web ReadableStreams, binary buffers, Blobs, and Server-Sent Events with pipe, buffer, blob, and sse.",
-  "responses/error-handling":
-    "Centralize unhandled runtime crashes with defineTaser().onError() and customize 404s with .notFound(). Validation and response contracts bypass onError.",
-  "middleware/cors":
-    "Configure Cross-Origin Resource Sharing with the built-in cors() middleware. Support static domains and dynamic origin resolvers.",
-  "middleware/jwt-and-jwk":
-    "Verify JSON Web Tokens (JWT) and remote JWKS key sets (Clerk, Auth0, Supabase) with typed state injection.",
-  "middleware/security-and-utilities":
-    "Add security headers, CSRF protection, compression, and request body size limiters using built-in utilities.",
-  deployments:
-    "Deploy Taser.js APIs to Cloudflare Workers, Vercel, AWS Lambda, Node.js, Bun, Deno, and Netlify using Nitro presets.",
-  client:
-    "Auto-completing, end-to-end typed proxy client generated from your server router type with zero runtime drift.",
-  cli: "Generate ambient TypeScript definitions and scaffold empty route files with @taserjs/cli.",
-  "api-reference/router":
-    "Complete API reference for @taserjs/router: defineTaser, createContext, TaserRouter, RouteBuilder, and reply helpers.",
-  "api-reference/plugin":
-    "Complete API reference for @taserjs/plugin: Vite, Next.js, and Nitro compiler plugin options.",
-  "api-reference/client":
-    "Complete API reference for @taserjs/client: createClient, formBody, ClientRequestOptions, and utility types.",
-  "api-reference/cli": "Complete command options and flag reference for @taserjs/cli.",
+  "": "Type-safe, file-based REST APIs compiled to standard Hono. Cascading layout state, branch-scoped middleware enforced by tsc, and zero-codegen client RPC.",
+  "tutorials/quickstart":
+    "Scaffold a production-ready typed Taser.js API in under two minutes with create-taserjs, Vite HMR, and routes.gen.ts.",
+  "tutorials/build-a-protected-api":
+    "End-to-end tutorial: wire dual-layer createContext(), cascade auth state in folder layouts, guard branches with middleware(), validate with Zod, and call via @taserjs/client.",
+  "guides/getting-started/application":
+    "Define your Taser.js application with defineTaser() (also t.app), mount a basePath, and attach boot and per-request context with createContext().",
+  "guides/getting-started/routing":
+    "Create endpoints: file naming, verb suffixes, dynamic and optional params, catch-all splats, and multi-method routes with t.any() and t.all().",
+  "guides/pipeline/layouts":
+    "Wrap a URL subtree with shared middleware using $.ts, admin.ts, pathless _group layouts, and breakout routes.",
+  "guides/pipeline/middlewares":
+    "Write reusable middleware with middleware(), attach it to a layout or a single route with .use(), and use .requires<>() so tsc rejects mis-mounted guards.",
+  "guides/responses/onion-transforms":
+    "Intercept, mutate, and wrap downstream Web Responses in onion-style middleware with await next(), and adapt native Hono middleware with t.hono().",
+  "guides/data-flow/helper-extraction":
+    "Split large route handlers into small, testable functions using inferred RouteContext types from your route builder.",
+  "guides/data-flow/cascading-types":
+    "Pass typed data from a layout to child routes: next({ ... }) cascades serializable state, next.provide({ ... }) injects services, both fully inferred.",
+  "guides/pipeline/validation":
+    "Validate path params, query strings, JSON bodies, and multipart file uploads using Zod, Valibot, ArkType, or any Standard Schema v1 library.",
+  "guides/responses/error-handling":
+    "Customize 422 ValidationError envelopes in middleware try/catch, and handle unhandled crashes and 404s with defineTaser().onError() and .notFound().",
+  "guides/responses/response":
+    "Return data from a handler: reply helpers, streaming, SSE payloads, cookies, and compile-time .returns() contracts.",
+  "guides/client/typed-client":
+    "Call your Taser.js API from any frontend or Node/Edge service using @taserjs/client with zero OpenAPI codegen.",
+  "guides/pipeline/built-in-middlewares":
+    "Configure first-party Taser.js middleware for CORS, JWT/JWKS authentication, security headers, CSRF, body limits, ETags, Server-Timing, and compression.",
+  "ecosystem/scaffolding":
+    "Every create-taserjs flag: framework, template, deployment preset, host pass-through, validator, database, logger, and agent skill.",
+  "ecosystem/manual-installation":
+    "Add Taser.js to an existing project by hand: install the packages, wire the Vite plugin, configure TypeScript, and run your first route.",
+  "ecosystem/host-passthrough-migration":
+    "Adopt Taser.js incrementally without rewriting your existing Express, Fastify, Hono, or Elysia backend using host pass-through.",
+  "guides/deployment-and-testing/deployment":
+    "Run Taser.js standalone or deploy across Node.js, Bun, Deno, Cloudflare Workers, Vercel, AWS Lambda, and Netlify using Nitro presets.",
+  "ecosystem/frameworks/tanstack-start":
+    "Mount a file-based Taser.js REST API under /api in TanStack Start, with typed client calls in loaders and TanStack Query.",
+  "ecosystem/frameworks/nextjs":
+    "Mount a file-based Taser.js REST API under /api in Next.js 15+ App Router using @taserjs/plugin/next.",
+  "ecosystem/frameworks/nuxt":
+    "Mount a file-based Taser.js REST API under /api in a Nuxt 4 app with a typed client for pages and composables.",
+  "ecosystem/frameworks/sveltekit":
+    "Mount a file-based Taser.js REST API under /api in a SvelteKit app with a typed client for load functions and components.",
+  "ecosystem/frameworks/react-router":
+    "Mount a file-based Taser.js REST API under /api in a React Router framework-mode app with a typed client for loaders.",
+  "how-it-works/architecture":
+    "How a Taser.js application is assembled: the TanStack-inspired mental model and the split between defineTaser() and the generated routes.gen.ts entry.",
+  "how-it-works/request-lifecycle":
+    "The compiled onion pipeline every request runs through, and the four handler facets that replace a single flattened context object.",
+  "how-it-works/type-safety-model":
+    "Why Taser.js uses literal path strings, how LayoutHierarchy cascades types down the filesystem, phased builder lockouts, and zero-codegen RPC inference.",
+  "reference/file-conventions":
+    "Complete lookup reference for Taser.js filesystem routing: verb suffixes, flat vs. nested routes, dynamic/optional params, splats, layouts, breakouts, and escapes.",
+  "reference/router-api":
+    "Complete API reference for @taserjs/router: defineTaser, createContext, fluent RouteBuilder chaining, reply helpers, stream helpers, and core types.",
+  "reference/client-api":
+    "Complete API reference for @taserjs/client: createClient options, fetch interop, formBody utilities, and end-to-end TypeScript types.",
+  "reference/plugin":
+    "API reference for @taserjs/plugin across Vite, Next.js, Nitro, Webpack, Rspack, Rollup, Rolldown, and Esbuild.",
+  "reference/config":
+    "Reference for taser generate, taserjs.config.ts, and CI typecheck workflows.",
+  "reference/utils":
+    "Shared primitives behind @taserjs/router: the standard error classes, reply helpers, stream helpers, and schema execution.",
+  "reference/troubleshooting":
+    "Map common Taser.js compiler errors, runtime failures, and 4xx/5xx responses to their cause and fix.",
 };
 
 export const docsImageAlts: Record<string, string> = {
-  "": "Taser.js Docs: Introduction to Type-Safe REST API Routing",
-  "getting-started": "Taser.js Docs: Getting Started with Type-Safe API Routing",
-  "getting-started/manual-installation": "Taser.js Docs: Manual Installation Guide",
-  "getting-started/core-concepts": "Taser.js Docs: Core Concepts and Architecture",
-  "getting-started/migration": "Taser.js Docs: Migration Guide",
-  "plugins/vite": "Taser.js Docs: Vite Plugin Integration",
-  "plugins/next": "Taser.js Docs: Next.js Plugin Configuration",
-  "plugins/nitro": "Taser.js Docs: Nitro Server Engine Module",
-  "plugins/bundlers": "Taser.js Docs: Bundler Adapters",
-  "fullstack/tanstack-start": "Taser.js Docs: TanStack Start Fullstack Integration",
-  "fullstack/nextjs": "Taser.js Docs: Next.js App Router Fullstack Integration",
-  "fullstack/nuxt": "Taser.js Docs: Nuxt Fullstack Integration",
-  "fullstack/sveltekit": "Taser.js Docs: SvelteKit Fullstack Integration",
-  "fullstack/react-router": "Taser.js Docs: React Router Fullstack Integration",
-  "frameworks/standalone": "Taser.js Docs: Standalone API Architecture",
-  "frameworks/fetch-native": "Taser.js Docs: Web Standard & Fetch Frameworks Host Pass-Through",
-  "frameworks/express": "Taser.js Docs: Express Host Pass-Through",
-  "frameworks/fastify": "Taser.js Docs: Fastify Host Pass-Through",
-  "routing/file-conventions": "Taser.js Docs: File Conventions and Routing Rules",
-  "routing/defining-routes": "Taser.js Docs: Defining Routes and Schemas",
-  "routing/layouts-and-middleware": "Taser.js Docs: Cascading Layouts and Middleware",
-  "routing/refactoring-handlers": "Taser.js Docs: Refactoring Route Handlers",
-  "routing/context-and-state": "Taser.js Docs: Application Context and State",
-  "validation/standard-schema": "Taser.js Docs: Standard Schema Runtime Validation",
-  "validation/middleware-validation": "Taser.js Docs: Middleware and Header Validation",
-  "validation/handling-errors": "Taser.js Docs: Validation Error Handling",
-  "responses/reply-helpers": "Taser.js Docs: Status Reply Helpers",
-  "responses/cookies": "Taser.js Docs: Cookie and Signed Cookie Management",
-  "responses/response-contracts": "Taser.js Docs: Compile-Time Response Contracts",
-  "responses/streaming-and-files": "Taser.js Docs: Streaming and Web Payloads",
-  "responses/error-handling": "Taser.js Docs: Global Error Handling",
-  "middleware/cors": "Taser.js Docs: CORS Middleware Configuration",
-  "middleware/jwt-and-jwk": "Taser.js Docs: JWT and JWKS Authentication",
-  "middleware/security-and-utilities": "Taser.js Docs: Security Headers and Utilities",
-  deployments: "Taser.js Docs: Nitro Deployment Presets",
-  client: "Taser.js Docs: Typed Client SDK",
-  cli: "Taser.js Docs: CLI Tooling and Codegen",
-  "api-reference/router": "Taser.js Docs: @taserjs/router API Reference",
-  "api-reference/plugin": "Taser.js Docs: @taserjs/plugin API Reference",
-  "api-reference/client": "Taser.js Docs: @taserjs/client API Reference",
-  "api-reference/cli": "Taser.js Docs: @taserjs/cli API Reference",
+  "": "Taser.js Docs: Type-Safe, File-Based REST APIs Compiled to Hono",
+  "tutorials/quickstart": "Taser.js Docs: Quickstart Tutorial",
+  "tutorials/build-a-protected-api": "Taser.js Docs: Build a Protected API End-to-End",
+  "guides/getting-started/application": "Taser.js Docs: Application Definition and Context",
+  "guides/getting-started/routing": "Taser.js Docs: Creating Routes",
+  "guides/pipeline/layouts": "Taser.js Docs: Layouts and Directory State",
+  "guides/pipeline/middlewares": "Taser.js Docs: Reusable Middleware and Preconditions",
+  "guides/responses/onion-transforms": "Taser.js Docs: Onion Response Transforms and Hono Interop",
+  "guides/data-flow/helper-extraction": "Taser.js Docs: Extracting Typed Handler Helpers",
+  "guides/data-flow/cascading-types": "Taser.js Docs: Cascading Typed State and Services",
+  "guides/pipeline/validation": "Taser.js Docs: Standard Schema Input Validation",
+  "guides/responses/error-handling": "Taser.js Docs: Validation and Global Error Handling",
+  "guides/responses/response": "Taser.js Docs: Reply Helpers, Streaming, and Cookies",
+  "guides/client/typed-client": "Taser.js Docs: Zero-Codegen Typed Client SDK",
+  "guides/pipeline/built-in-middlewares": "Taser.js Docs: Built-in CORS, JWT, JWKS, and Security Middleware",
+  "ecosystem/scaffolding": "Taser.js Docs: create-taserjs Scaffolding Flags",
+  "ecosystem/manual-installation": "Taser.js Docs: Manual Installation",
+  "ecosystem/host-passthrough-migration": "Taser.js Docs: Incremental Host Pass-Through Migration",
+  "guides/deployment-and-testing/deployment": "Taser.js Docs: Standalone and Nitro Multi-Cloud Deployment",
+  "ecosystem/frameworks/tanstack-start": "Taser.js Docs: TanStack Start Fullstack Integration",
+  "ecosystem/frameworks/nextjs": "Taser.js Docs: Next.js App Router Fullstack Integration",
+  "ecosystem/frameworks/nuxt": "Taser.js Docs: Nuxt Fullstack Integration",
+  "ecosystem/frameworks/sveltekit": "Taser.js Docs: SvelteKit Fullstack Integration",
+  "ecosystem/frameworks/react-router": "Taser.js Docs: React Router Fullstack Integration",
+  "how-it-works/architecture": "Taser.js Docs: Architecture and Application Assembly",
+  "how-it-works/request-lifecycle": "Taser.js Docs: Request Lifecycle and Handler Facets",
+  "how-it-works/type-safety-model": "Taser.js Docs: Compile-Time Type-Safety Model",
+  "reference/file-conventions": "Taser.js Docs: Filesystem Routing Conventions Reference",
+  "reference/router-api": "Taser.js Docs: @taserjs/router API Reference",
+  "reference/client-api": "Taser.js Docs: @taserjs/client API Reference",
+  "reference/plugin": "Taser.js Docs: @taserjs/plugin and Bundlers Reference",
+  "reference/config": "Taser.js Docs: Config and taser generate Reference",
+  "reference/utils": "Taser.js Docs: @taserjs/utils Error Classes and Primitives",
+  "reference/troubleshooting": "Taser.js Docs: Troubleshooting Errors and Responses",
 };
 
 export function createDocsPageMetadata(opts: {

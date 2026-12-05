@@ -9,7 +9,9 @@
     "dev": "vite",
     "build": "vite build",
     "start": "node dist/serve.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "taser generate && vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@taserjs/client": "workspace:*",
@@ -23,6 +25,7 @@
     "@types/node": "^26.6.11",
     "rimraf": "^6.1.4",
     "typescript": "~6.0.3",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "vitest": "catalog:"
   }
 }

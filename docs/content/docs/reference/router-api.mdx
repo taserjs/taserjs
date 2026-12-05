@@ -1,0 +1,442 @@
+---
+title: "@taserjs/router"
+description: "Complete API reference for @taserjs/router: createTaserApp, createContext, fluent RouteBuilder chaining, reply helpers, and core types."
+icon: Code
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The `@taserjs/router` package is the core routing and context engine of the Taser.js ecosystem.
+
+---
+
+## Core Functions
+
+### `defineTaser(options?)` / `t.app()`
+
+The application definition. Returns an uninstantiated `TaserBuilder` — it describes configuration and imports no routes. `t.app` is the same function.
+
+```ts
+function defineTaser<TContext = {}>(options?: TaserAppOptions<TContext>): TaserBuilder<TContext>;
+```
+
+`TaserBuilder` methods are chainable and all return `this`:
+
+| Method | Type | Description |
+| :--- | :--- | :--- |
+| `basePath` | `(path: string) => this` | URL prefix for every route. Use this, never plugin options. |
+| `context` | `(def: ContextDefinition) => TaserBuilder<TBoot & TReq>` | Binds `boot` and `request` context, widening the ambient `AppContext`. |
+| `response` | `(options: ResponseOptions) => this` | Merges response-validation options. |
+| `onError` | `(fn: OnErrorHandler) => this` | Global handler for unhandled errors. Receives `(err, req)`. |
+| `notFound` | `(fn: NotFoundHandler) => this` | Handler for unmatched routes. Receives `{ req, ctx }`. |
+
+```ts title="src/taser.ts"
+import { defineTaser } from "@taserjs/router";
+
+import { context } from "./context.js";
+
+export default defineTaser()
+  .basePath("/api")
+  .context(context)
+  .onError((error, req) => {
+    console.error(`[${req.method} ${req.path}]`, error);
+    return new Response("Internal Server Error", { status: 500 });
+  });
+```
+
+#### `TaserAppOptions`
+
+<TypeTable
+  type={{
+    basePath: {
+      description: "URL prefix for every route, layout, and 404 under this app.",
+      type: "string",
+    },
+    context: {
+      description: "Boot and per-request context definition, normally built with createContext().",
+      type: "ContextDefinition<TBoot, TReq>",
+    },
+    onError: {
+      description: "Global handler for unhandled errors (not ValidationError or ResponseValidationError).",
+      type: "(err: unknown, req: TaserRequest) => Response | Promise<Response>",
+    },
+    notFound: {
+      description: "Handler for paths that match no route.",
+      type: "(args: { req: TaserRequest; ctx: TContext }) => Response | Promise<Response>",
+    },
+    "response.validate": {
+      description:
+        "Validates outgoing bodies against .returns(). Only applies when a route declares .returns(); always off in production. See Response Contracts.",
+      type: "boolean",
+    },
+    "response.onValidationFailure": {
+      description: "Invoked when a handler response does not match its declared schema.",
+      type: "(info: { status: number; issues: unknown[]; data: unknown }) => void",
+    },
+  }}
+/>
+
+<Callout type="info" title="Cookies are middleware, not defineTaser options">
+  Mount `cookie({ secret, ... })` from `@taserjs/router/middleware/cookie` on a layout. See
+  [Response](/docs/guides/responses/response).
+</Callout>
+
+---
+
+### `createTaserApp(manifest, taser?)`
+
+The compiler, not the definition. It takes a generated route manifest and an optional
+`TaserDefinition` and returns a runnable Hono app. You rarely call this yourself — the generated
+`src/.taserjs/routes.gen.ts` already does — but it is the supported way to build an app against a
+substituted definition in tests.
+
+```ts
+import { createTaserApp } from "@taserjs/runtime";
+
+function createTaserApp(manifest: RouteManifest, taser?: TaserDefinition): TaserApp;
+// TaserApp is a Hono instance
+```
+
+| Parameter | Type | Description |
+| :--- | :--- | :--- |
+| `manifest` | `RouteManifest` | The generated route table, exported from `routes.gen.ts` as `routeManifest`. |
+| `taser` | `TaserDefinition` | Optional application definition. Omit to run with defaults. |
+
+```ts title="src/routes/orders.test.ts"
+import { createContext, defineTaser } from "@taserjs/router";
+import { createTaserApp } from "@taserjs/runtime";
+
+import { routeManifest } from "../.taserjs/routes.gen.js";
+
+const app = createTaserApp(
+  routeManifest,
+  defineTaser().context(createContext({ boot: () => ({ db: stubDb }) })),
+);
+```
+
+> **`createTaserApp` lives in `@taserjs/runtime`, not `@taserjs/router`**
+>
+> It has nothing to do with `defineTaser()`. The two are a pair: `defineTaser` declares, and
+> `createTaserApp` compiles. See [Architecture](/docs/how-it-works/architecture) for the split.
+
+---
+
+### `createContext(definition)`
+
+Defines application boot singletons and per-request metadata.
+
+```ts
+function createContext<TBoot, TReq>(definition: {
+  boot?: () => Promise<TBoot> | TBoot;
+  request?: (req: Request) => Promise<TReq> | TReq;
+}): ContextDefinition<TBoot, TReq>;
+```
+
+<TypeTable
+  type={{
+    boot: {
+      description:
+        "Executed once at server startup. Returns long-lived application singletons (database, Redis, loggers).",
+      type: "() => Promise<TBoot> | TBoot",
+    },
+    request: {
+      description:
+        "Executed for every incoming HTTP request. Receives the Web Standard Request object and returns request-scoped state.",
+      type: "(req: Request) => Promise<TReq> | TReq",
+    },
+  }}
+/>
+
+---
+
+### `middleware()`
+
+Constructs a standalone, reusable middleware unit with support for fluent schema chaining (`query`, `params`, `body`, `returns`), body mode tagging (`"json" | "form" | "urlencoded"`), layout scoping, multi-layout branch unions, and state preconditions:
+
+```ts
+// 1. Short Function Signature (Unscoped, Inferred State)
+const log = middleware((_args, next) => {
+  return next({ traceId: "123" });
+});
+
+// 2. Short Function Signature (Layout-Scoped)
+const adminAuth = middleware("/admin/*", (_args, next) => {
+  return next({ role: "admin" });
+});
+
+// 3. Fluent Builder (Unscoped, with Tagged Body Mode & Schemas)
+const uploadMw = middleware()
+  .query(z.object({ tag: z.string() }))
+  .params(z.object({ id: z.coerce.number() }))
+  .body(z.object({ file: z.instanceof(File) }), "form") // tagged bodyMode!
+  .returns({ 400: z.object({ error: z.string() }) })
+  .handler(async ({ req }, next) => {
+    return next({ uploadedFile: req.body.file });
+  });
+
+// 4. Fluent Builder (Layout-Scoped with Inherited State)
+const scopedMw = middleware("/admin/*")
+  .query(z.object({ filter: z.string() }))
+  .handler(async (_args, next) => {
+    return next({ permission: "write" });
+  });
+```
+
+### `hono()` / `t.hono()`
+
+Adapts a Web Standard / Hono-compatible middleware function `(c, next) => ...` into a Taser.js-compatible `MiddlewareDefinition`.
+
+```ts
+import { hono, t } from "@taserjs/router";
+import { cors } from "hono/cors";
+
+// Used via t.hono() or hono() in route/layout chains
+t.get("/hello").use(t.hono(cors()));
+
+// Or with a refine callback to extract typed state/services
+const customMw = hono(cors(), (c, next) => next({ corsApplied: true }));
+```
+
+#### Builder Methods & Generics
+
+- **`.query(schema)`**: Attaches query parameter validation schema.
+- **`.params(schema)`**: Attaches path parameter validation schema.
+- **`.body(schema, mode?)`**: Attaches a JSON or tagged (`"json" | "form" | "urlencoded" | "text" | "raw"`) body validation schema.
+- **`.requires<{ state?, services?, params?, query?, body? }>()`**: Declares required upstream preconditions across request facets. Checked at compile time by `.use(...)`.
+- **`.handler(({ ctx, req, state }, next) => ...)`**: Implements middleware logic and returns a strongly-typed `MiddlewareUnit`.
+
+For simple unvalidated middlewares, short function signatures `middleware((args, next) => ...)` and layout-scoped `middleware("/admin/*", (args, next) => ...)` are also supported. The layout ID must be a `LayoutTree` key, including the `/*` suffix.
+
+---
+
+## `t` Route Builders (`t.<verb>`)
+
+Imported as `import { t } from "@taserjs/router"`. `t` provides builder factory functions for defining file-based route endpoints and layouts.
+
+| Member | Signature | Description |
+| :--- | :--- | :--- |
+| `get` | `(path: string) => RouteBuilder` | Creates a GET route builder. |
+| `post` | `(path: string) => RouteBuilder` | Creates a POST route builder. |
+| `put` | `(path: string) => RouteBuilder` | Creates a PUT route builder. |
+| `patch` | `(path: string) => RouteBuilder` | Creates a PATCH route builder. |
+| `delete` | `(path: string) => RouteBuilder` | Creates a DELETE route builder. |
+| `options` | `(path: string) => RouteBuilder` | Creates an OPTIONS route builder. |
+| `query` | `(path: string) => RouteBuilder` | Creates a QUERY route builder. |
+| `any` | `(path: string, methods: readonly HttpMethod[]) => RouteBuilder` | Matches an explicit list of HTTP methods on one path. |
+| `all` | `(path: string) => RouteBuilder` | Matches every HTTP verb on one path. |
+| `layout` | `(layoutId: string) => LayoutBuilder` | Creates a layout middleware builder for root or scoped route directories. |
+| `middleware` | `MiddlewareFn` | Namespace reference to the `middleware()` function. |
+| `hono` | `(fn: (c, next) => Promise<Response> \| Response, refine?) => MiddlewareDefinition` | Adapts Hono/web-standard middleware. |
+| `app` | `defineTaser` | Alias of `defineTaser` for building the application definition. |
+
+### `t.any()` vs. `t.all()`
+
+Both exist as dedicated file suffixes (`.any.ts` and `.all.ts`) and differ only in how methods are declared:
+
+- **`t.any(path, methods)`** — handles a known list of verbs. Use it for webhook endpoints that receive both a verification handshake and events:
+
+  ```ts title="src/routes/webhooks/stripe.any.ts"
+  import { t } from "@taserjs/router";
+  import { json } from "@taserjs/router/reply";
+
+  export default t
+    .any("/webhooks/stripe", ["GET", "POST"])
+    .handler(({ req }) => {
+      if (req.method === "GET") return json({ status: "webhook endpoint active" });
+      return json({ received: true }, { status: 202 });
+    });
+  ```
+
+- **`t.all(path)`** — handles every verb. Use it as a catch-all fallback for a subtree, not as a substitute for `t.any()`:
+
+  ```ts title="src/routes/proxy.all.ts"
+  import { t } from "@taserjs/router";
+  import { methodNotAllowed } from "@taserjs/router/reply";
+
+  export default t.all("/proxy/*").handler(({ req }) => {
+    return methodNotAllowed({ message: `Unsupported method ${req.method}` });
+  });
+  ```
+
+Unlike a `t.layout()`, both still produce a terminal route with its own `.handler()`. To run logic for every verb on a subtree *with* cascading state, use a layout instead.
+
+---
+
+## `RouteBuilder` Fluent Methods
+
+<TypeTable
+  type={{
+    query: {
+      description: "Attaches a validation schema for query string parameters.",
+      type: "(schema: Schema) => RouteBuilder",
+    },
+    params: {
+      description: "Attaches a validation schema for path parameters.",
+      type: "(schema: Schema) => RouteBuilder",
+    },
+    body: {
+      description:
+        "Attaches a validation schema for the request payload (JSON by default, or with an explicit mode: 'json' | 'form' | 'urlencoded' | 'text' | 'raw').",
+      type: "(schema: Schema, mode?: BodyMode) => RouteValidationBuilder",
+    },
+    returns: {
+      description: "Attaches a status-code-indexed response contract map.",
+      type: "(returnsMap: Record<number, Schema>) => RouteBuilder",
+    },
+    use: {
+      description: "Attaches route-level middleware to run before this handler.",
+      type: "(middleware: MiddlewareUnit) => RouteBuilder",
+    },
+    handler: {
+      description:
+        "Attaches the route execution logic receiving facet-split handler args (req, ctx, state, …).",
+      type: "(fn: (ctx: Context) => Response | Promise<Response>) => RouteDefinition",
+    },
+  }}
+/>
+
+---
+
+## Tree-Shakeable Reply Helpers (`@taserjs/router/reply`)
+
+
+Every helper returns a `Response` with a literal status type, so `.returns()` and `@taserjs/client` infer exact payloads.
+
+| Helper | Status | Signature |
+| :--- | :--- | :--- |
+| `json` | `200` | `<T>(data: T, init?: ResponseInit) => TypedResponse<T, status>` |
+| `text` | `200` | `(data: string, init?: ResponseInit) => TypedResponse<string, status>` |
+| `html` | `200` | `(data: string, init?: ResponseInit) => TypedResponse<string, status>` |
+| `noContent` | `204` | `(init?: ResponseInit) => TypedResponse<null, 204>` |
+| `redirect` | `302` | `(url: string \| URL, init?: ResponseInit) => TypedResponse<null, status>` |
+| `ok` | `200` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 200>` |
+| `created` | `201` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 201>` |
+| `accepted` | `202` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 202>` |
+| `badRequest` | `400` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 400>` |
+| `unauthorized` | `401` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 401>` |
+| `forbidden` | `403` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 403>` |
+| `notFound` | `404` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 404>` |
+| `methodNotAllowed` | `405` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 405>` |
+| `conflict` | `409` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 409>` |
+| `payloadTooLarge` | `413` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 413>` |
+| `unsupportedMediaType` | `415` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 415>` |
+| `unprocessable` | `422` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 422>` |
+| `tooManyRequests` | `429` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 429>` |
+| `internalServerError` | `500` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 500>` |
+
+<Callout type="info" title="The 422 helper is `unprocessable`">
+  There is no `unprocessableEntity` export. Import `unprocessable` for validation failures.
+</Callout>
+
+---
+
+## `stream` Helpers (`@taserjs/router/stream`)
+
+Edge-compatible Web Standard helpers (no filesystem `file()` helper):
+
+<TypeTable
+  type={{
+    pipe: {
+      description: "Wrap a Web ReadableStream in a Response.",
+      type: "(stream: ReadableStream, init?: ResponseInit) => Response",
+    },
+    buffer: {
+      description:
+        "Send ArrayBuffer or Uint8Array (default content-type application/octet-stream).",
+      type: "(data: ArrayBuffer | Uint8Array, init?: ResponseInit) => Response",
+    },
+    blob: {
+      description: "Send a Blob, preserving blob.type when content-type is unset.",
+      type: "(data: Blob, init?: ResponseInit) => Response",
+    },
+    sse: {
+      description: "Server-Sent Events response with text/event-stream headers.",
+      type: "(callback: (stream: SSEController) => void | Promise<void>, init?: SSEInit) => Response",
+    },
+    formatSSE: {
+      description: "Encode an SSE message or string into Event Stream text.",
+      type: "(msg: SSEMessage | string) => string",
+    },
+  }}
+/>
+
+---
+
+## `cookie()` Middleware & `TaserCookieJar`
+
+Import `cookie` from `@taserjs/router/middleware/cookie` and mount it on a layout (`t.layout("/*").use(cookie({ secret }))`). Handlers under that layout receive `{ cookies: TaserCookieJar }`.
+
+<TypeTable
+  type={{
+    "cookies.get": {
+      description: "Read one cookie by name, or all cookies when called with no arguments.",
+      type: "(name?: string, prefix?: 'secure' | 'host') => string | Cookie | undefined",
+    },
+    "cookies.getSigned": {
+      description: "Verify HMAC and return the signed value (false if invalid).",
+      type: "(name: string, secret?: string | BufferSource, prefix?: 'secure' | 'host') => Promise<string | false | undefined>",
+    },
+    "cookies.set": {
+      description: "Queue a Set-Cookie header (flushed when middleware unwinds).",
+      type: "(name: string, value: string, options?: CookieOptions) => TaserCookieJar",
+    },
+    "cookies.setSigned": {
+      description: "Sign a value and queue a Set-Cookie header.",
+      type: "(name: string, value: string, secretOrOpt?: string | BufferSource | CookieOptions, opt?: CookieOptions) => Promise<TaserCookieJar>",
+    },
+    "cookies.delete": {
+      description: "Expire a cookie (Max-Age=0) and return the prior value when present.",
+      type: "(name: string, options?: CookieOptions) => string | undefined",
+    },
+  }}
+/>
+
+---
+
+## TypeScript Utility Types
+
+```ts
+import type {
+  BodyMode,
+  ContextDefinition,
+  HeaderKey,
+  HttpMethod,
+  LayoutDefinition,
+  MiddlewareArgs,
+  MiddlewareDefinition,
+  MiddlewareHandler,
+  MiddlewareInput,
+  MiddlewarePreconditions,
+  NextFunction,
+  NotFoundHandler,
+  OnErrorHandler,
+  RequestHeader,
+  ResponseOptions,
+  RouteBodySchema,
+  RouteBuilder,
+  RouteDefinition,
+  RouteHandler,
+  RouteHandlerArgs,
+  RouteSchemas,
+  RouterRegister,
+  StandardSchemaV1,
+  StatusCode,
+  TaserAppOptions,
+  TaserDefinition,
+  TaserHeaders,
+  TaserRequest,
+  ValidationFacet,
+} from "@taserjs/router";
+
+import type {
+  Cookie,
+  CookieJarOptions,
+  CookieOptions,
+  TaserCookieJar,
+} from "@taserjs/router/middleware";
+```
+
+<Callout type="info" title="Context Type Extraction Best Practice">
+  Extract handler argument types from the builder before `.handler()` (e.g. `Parameters<typeof GET.handler>[0]`) when typing extracted helper functions.
+</Callout>

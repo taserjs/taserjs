@@ -1,0 +1,85 @@
+---
+title: Helper Extraction
+description: "Split large route handlers into small, testable functions using inferred RouteContext types from your route builder."
+icon: Workflow
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+As endpoints grow, keep route files readable by extracting business logic into helpers whose parameter types are inferred directly from the route builder rather than duplicated by hand.
+
+---
+
+## 1. Infer `RouteContext` Before `export default`
+
+Assign the builder chain (`.params()`, `.query()`, `.body()`, `.use()`) to a constant first, extract `Parameters<typeof VERB.handler>[0]`, then pass helpers into `.handler()`:
+
+```ts title="src/routes/users/$id.get.ts"
+import { t } from "@taserjs/router";
+import { notFound, ok } from "@taserjs/router/reply";
+import { z } from "zod";
+
+const GET = t
+  .get("/users/:id")
+  .params(z.object({ id: z.string().uuid() }))
+  .query(z.object({ includeOrders: z.coerce.boolean().default(false) }));
+
+type RouteContext = Parameters<typeof GET.handler>[0];
+
+async function fetchUser({ ctx, req }: RouteContext) {
+  return ctx.db.user.findUnique({ where: { id: req.params.id } });
+}
+
+async function fetchOrders({ ctx, req }: RouteContext) {
+  if (!req.query.includeOrders) return [];
+  return ctx.db.order.findMany({ where: { userId: req.params.id } });
+}
+
+export default GET.handler(async (args) => {
+  const user = await fetchUser(args);
+  if (!user) return notFound({ message: "User not found" });
+
+  const orders = await fetchOrders(args);
+  return ok({ user, orders });
+});
+```
+
+<Callout type="info" title="Why Infer Before export default?">
+  Because `GET` already carries all ancestor layout `state`, `ctx`, `services`, and route schemas,
+  `Parameters<typeof GET.handler>[0]` stays in sync automatically whenever a layout or schema changes.
+</Callout>
+
+---
+
+## 2. Narrow Dependencies with `Pick` for Unit Testing
+
+For helpers in separate service files (or unit tests), slice only the facets a function actually needs:
+
+```ts title="src/services/billing.ts"
+export async function chargeCustomer(
+  { ctx, req }: Pick<CheckoutContext, "ctx" | "req">,
+  amountCents: number,
+) {
+  return ctx.stripe.charges.create({
+    amount: amountCents,
+    customer: req.body.customerId,
+  });
+}
+```
+
+---
+
+## Next Guides
+
+<Card
+  title="Testing"
+  href="/docs/guides/deployment-and-testing/testing"
+  description="Extracted helpers are the easiest thing to unit test — see the Pick-based pattern in context."
+/>
+
+<Card
+  title="Middlewares"
+  href="/docs/guides/pipeline/middlewares"
+  description="When shared logic needs the request lifecycle rather than plain arguments, extract a middleware instead."
+/>

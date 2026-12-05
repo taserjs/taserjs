@@ -1,0 +1,116 @@
+---
+title: Routing
+description: "Create endpoints: file naming, the verb suffixes, dynamic and optional params, catch-all splats, and multi-method routes with t.any() and t.all()."
+icon: Route
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+A route is a file in `src/routes/` whose name ends in an HTTP verb. Its location sets the URL, and its default export builds the endpoint.
+
+This page is the task guide: how to create each kind of route. For the complete filename lookup spec, see [File Conventions](/docs/reference/file-conventions).
+
+---
+
+## 1. Your First Route
+
+```ts title="src/routes/health.get.ts"
+import { t } from "@taserjs/router";
+import { json } from "@taserjs/router/reply";
+
+export default t.get("/health").handler(() => json({ status: "ok" }));
+```
+
+Two things are required:
+
+1. The **file suffix** (`.get.ts`) and the **literal path** (`"/health"`) must agree. Mismatches fail `taser generate`.
+2. The default export must chain to `.handler()`.
+
+While `pnpm dev` runs, creating an empty route file auto-fills the matching `t.<verb>("...")` boilerplate for you.
+
+---
+
+## 2. Verb Suffixes
+
+| Suffix | Method | Notes |
+| :--- | :--- | :--- |
+| `.get.ts` | `GET` | `HEAD` is handled automatically by Hono — do not create a `.head.ts` |
+| `.post.ts` | `POST` | |
+| `.put.ts` | `PUT` | |
+| `.patch.ts` | `PATCH` | |
+| `.delete.ts` | `DELETE` | |
+| `.options.ts` | `OPTIONS` | |
+| `.query.ts` | `QUERY` | Non-standard method; use only if a client requires it |
+
+Each builder is also available as a function: `t.get`, `t.post`, `t.put`, `t.patch`, `t.delete`, `t.options`, `t.query`.
+
+---
+
+## 3. Path Parameters
+
+| Kind | Filename | URL | Access |
+| :--- | :--- | :--- | :--- |
+| Required | `users/$id.get.ts` | `GET /users/:id` | `req.params.id` |
+| Optional | `posts/{-$category}.get.ts` | `GET /posts/:category?` | `req.params.category` (`string \| undefined`) |
+| Catch-all | `files/$.get.ts` | `GET /files/*` | `req.params._splat` |
+
+```ts title="src/routes/users/$id.get.ts"
+export default t.get("/users/:id").handler(({ req }) => {
+  return json({ id: req.params.id });
+});
+```
+
+Optional parameters match both `/posts` and `/posts/news`. A catch-all splat captures the remainder of the path, including slashes.
+
+<Callout type="info" title="Flat or nested, your choice">
+  Dots and slashes are equivalent: `users.$id.get.ts` and `users/$id.get.ts` define the same
+  endpoint. Defining both is a build error.
+</Callout>
+
+---
+
+## 4. Multi-Method Routes
+
+Use a dedicated suffix when one path needs to answer several verbs from a single file.
+
+**`t.any(path, methods)`** — an explicit verb list. The usual case is a webhook endpoint that receives both a verification handshake and events:
+
+```ts title="src/routes/webhooks/stripe.any.ts"
+import { t } from "@taserjs/router";
+import { json } from "@taserjs/router/reply";
+
+export default t
+  .any("/webhooks/stripe", ["GET", "POST"])
+  .handler(({ req }) => {
+    if (req.method === "GET") return json({ status: "webhook endpoint active" });
+    return json({ received: true }, { status: 202 });
+  });
+```
+
+**`t.all(path)`** — every verb. Use it as a subtree fallback, not as a substitute for `t.any()`:
+
+```ts title="src/routes/proxy.all.ts"
+import { t } from "@taserjs/router";
+import { methodNotAllowed } from "@taserjs/router/reply";
+
+export default t.all("/proxy/*").handler(({ req }) => {
+  return methodNotAllowed({ message: `Unsupported method ${req.method}` });
+});
+```
+
+Both produce terminal routes with their own `.handler()`. To run logic for a subtree *with* cascading state, use a [Layout](/docs/guides/pipeline/layouts) instead.
+
+---
+
+## 5. Non-Route Files
+
+Two kinds of file in `src/routes/` are **not** routes:
+
+- **Layouts** — any file without a verb suffix (`$.ts`, `admin.ts`). See [Layouts](/docs/guides/pipeline/layouts).
+- **Private files** — prefix with `-` to exclude entirely: `-helpers.ts`, `-utils/format.ts`.
+
+---
+
+## Next
+
+Add input validation to a route you just created — see [Validation](/docs/guides/pipeline/validation).

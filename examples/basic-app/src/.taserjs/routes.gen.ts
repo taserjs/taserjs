@@ -5,21 +5,26 @@ import layout_0 from "../routes/$.js";
 import layout_1 from "../routes/_auth/items/$id.js";
 import layout_2 from "../routes/_auth.js";
 import layout_3 from "../routes/admin.js";
+import layout_4 from "../routes/secure.js";
 import route_0 from "../routes/[.well-known].get.js";
 import route_1 from "../routes/_auth/items/$id/index.get.js";
 import route_2 from "../routes/_auth/items/index.get.js";
 import route_3 from "../routes/_auth/save.post.js";
 import route_4 from "../routes/_auth/token.get.js";
-import route_5 from "../routes/files.$.get.js";
-import route_6 from "../routes/index.get.js";
-import route_7 from "../routes/posts.{-$category}.get.js";
-import route_8 from "../routes/users.get.js";
+import route_5 from "../routes/admin/reports.post.js";
+import route_6 from "../routes/avatars.post.js";
+import route_7 from "../routes/files.$.get.js";
+import route_8 from "../routes/index.get.js";
+import route_9 from "../routes/posts.{-$category}.get.js";
+import route_10 from "../routes/secure/ping.get.js";
+import route_11 from "../routes/users.get.js";
 
 export type LayoutTree = {
   "/*": typeof layout_0;
   "/_auth/items/:id/*": typeof layout_1;
   "/_auth/*": typeof layout_2;
   "/admin/*": typeof layout_3;
+  "/secure/*": typeof layout_4;
 };
 
 export const layoutManifest = {
@@ -27,6 +32,7 @@ export const layoutManifest = {
   "/_auth/items/:id/*": layout_1,
   "/_auth/*": layout_2,
   "/admin/*": layout_3,
+  "/secure/*": layout_4,
 } as const;
 
 export const routeManifest = {
@@ -62,28 +68,46 @@ export const routeManifest = {
         route: route_4,
       },
     },
-    "/files/*": {
-      GET: {
-        layouts: ["/*"],
+    "/admin/reports": {
+      POST: {
+        layouts: ["/*", "/admin/*"],
         route: route_5,
       },
     },
-    "/": {
-      GET: {
+    "/avatars": {
+      POST: {
         layouts: ["/*"],
         route: route_6,
       },
     },
-    "/posts/:category?": {
+    "/files/*": {
       GET: {
         layouts: ["/*"],
         route: route_7,
       },
     },
-    "/users": {
+    "/": {
       GET: {
         layouts: ["/*"],
         route: route_8,
+      },
+    },
+    "/posts/:category?": {
+      GET: {
+        layouts: ["/*"],
+        route: route_9,
+      },
+    },
+    "/secure/ping": {
+      GET: {
+        layouts: ["/*", "/secure/*"],
+        route: route_10,
+      },
+    },
+    "/users": {
+      GET: {
+        layouts: ["/*"],
+        route: route_11,
       },
     },
   },
@@ -97,13 +121,14 @@ export default app;
 export const createApp = (overrideTaser?: typeof taser) =>
   createTaserApp(routeManifest, overrideTaser ?? taser);
 
-export type RoutePath = "/.well-known" | "/items/:id" | "/items" | "/save" | "/token" | "/files/*" | "/" | "/posts/:category?" | "/users";
+export type RoutePath = "/.well-known" | "/items/:id" | "/items" | "/save" | "/token" | "/admin/reports" | "/avatars" | "/files/*" | "/" | "/posts/:category?" | "/secure/ping" | "/users";
 
 export type LayoutHierarchy = {
   "/*": readonly [];
   "/_auth/items/:id/*": readonly ["/*", "/_auth/*"];
   "/_auth/*": readonly ["/*"];
   "/admin/*": readonly ["/*"];
+  "/secure/*": readonly ["/*"];
 };
 
 export type RouteByPathMethod = {
@@ -132,6 +157,16 @@ export type RouteByPathMethod = {
       layouts: readonly ["/*", "/_auth/*"];
     };
   };
+  "/admin/reports": {
+    POST: {
+      layouts: readonly ["/*", "/admin/*"];
+    };
+  };
+  "/avatars": {
+    POST: {
+      layouts: readonly ["/*"];
+    };
+  };
   "/files/*": {
     GET: {
       layouts: readonly ["/*"];
@@ -145,6 +180,11 @@ export type RouteByPathMethod = {
   "/posts/:category?": {
     GET: {
       layouts: readonly ["/*"];
+    };
+  };
+  "/secure/ping": {
+    GET: {
+      layouts: readonly ["/*", "/secure/*"];
     };
   };
   "/users": {

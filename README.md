@@ -155,7 +155,7 @@ Because Taser.js compiles to a standard **Hono / Web Fetch** handler, you can ad
 - **Side-by-Side Drop-In**: Mount Taser.js in front of **Express, Fastify, Hono, or Elysia** via host pass-through. New file-based routes run through Taser.js; unmatched requests fall straight through to your existing server.
 - **Inside Full-Stack Frameworks**: Mount under `/api` with end-to-end typed clients in **Next.js, TanStack Start, Nuxt, SvelteKit, or React Router**.
 
-👉 See the **[Integrations & Deployment Docs](https://taserjs.dev/docs/frameworks/standalone)** and **[Migration Guide](https://taserjs.dev/docs/getting-started/migration)** for setup details.
+👉 See the **[Deployment Docs](https://taserjs.dev/docs/guides/deployment-and-testing/deployment)** and **[Host Pass-Through & Migration Guide](https://taserjs.dev/docs/ecosystem/host-passthrough-migration)** for setup details.
 
 ---
 
@@ -226,12 +226,12 @@ LLM-friendly docs: [`/llms.txt`](https://taserjs.dev/llms.txt) · [`/llms-full.t
 
 ## Documentation
 
-- **[Getting Started](https://taserjs.dev/docs/getting-started)**: Scaffold and run your first API.
-- **[Core Concepts](https://taserjs.dev/docs/getting-started/core-concepts)**: Layouts, routes, state, and the request lifecycle.
-- **[Layouts & Middleware](https://taserjs.dev/docs/routing/layouts-and-middleware)**: Cascading state, scoped middleware, and compile-time preconditions.
-- **[Typed Client](https://taserjs.dev/docs/client)**: Inference, path conventions, and response typing.
-- **[Deployments](https://taserjs.dev/docs/deployments)**: Nitro presets for every major runtime.
-- **[CLI](https://taserjs.dev/docs/cli)**: `taser generate`, scaffolding, and CI typechecking.
+- **[Quickstart Tutorial](https://taserjs.dev/docs/tutorials/quickstart)**: Scaffold and run your first API.
+- **[Architecture & Lifecycle](https://taserjs.dev/docs/how-it-works/architecture)**: Layouts, routes, state, and the request lifecycle.
+- **[Cascading Layouts](https://taserjs.dev/docs/guides/pipeline/layouts)** & **[Reusable Middleware](https://taserjs.dev/docs/guides/pipeline/middlewares)**: Cascading state, scoped middleware, and compile-time preconditions.
+- **[Typed Client](https://taserjs.dev/docs/guides/client/typed-client)**: Inference, path conventions, and response typing.
+- **[Deployments](https://taserjs.dev/docs/guides/deployment-and-testing/deployment)**: Nitro presets for every major runtime.
+- **[CLI & Config](https://taserjs.dev/docs/reference/config)**: `taser generate`, scaffolding, and CI typechecking.
 
 ---
 

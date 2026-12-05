@@ -1,0 +1,204 @@
+---
+title: Deployment
+description: "Run Taser.js standalone or deploy across Node.js, Bun, Deno, Cloudflare Workers, Vercel, AWS Lambda, and Netlify using Nitro presets."
+icon: Globe
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+
+Taser.js compiles to a standard Web Fetch `app`. You can run it as a pure Vite standalone build or target any cloud platform via **Nitro** presets with zero application code changes.
+
+---
+
+## 1. Choose a Deployment Mode
+
+There are three ways to ship a Taser.js server. Pick one per project.
+
+| Mode | What it produces | Pick the preset with |
+| :--- | :--- | :--- |
+| **Vite standalone** | A self-contained Node entry from `@taserjs/plugin/vite`, no Nitro | Omitting `--preset` (or `--preset none`) |
+| **Nitro preset** | A platform-specific bundle in `.output/` | `--preset <name>`, e.g. `--preset cloudflare-module` |
+| **Fullstack framework** | The API is mounted as a route inside Next.js, Nuxt, SvelteKit, React Router, or TanStack Start | The framework's own build command |
+
+<Callout type="info" title="`--preset none` is not a Nitro preset">
+  The scaffolder treats `none` as "don't add Nitro at all" and writes no preset. In the interactive
+  prompt the same option is labelled **None (Node.js)**. When a preset *is* selected, the default
+  Node.js target is `node-server`, not `none`.
+</Callout>
+
+---
+
+## 2. Scaffolding with a Deployment Target
+
+```bash
+# Nitro on Node.js — the default self-hosted target
+pnpm create taserjs@latest my-api --framework none --preset node-server -y
+
+# Nitro on Cloudflare Workers
+pnpm create taserjs@latest my-api --framework none --preset cloudflare-module -y
+
+# No Nitro: plain Vite standalone build
+pnpm create taserjs@latest my-api --framework none --preset none -y
+```
+
+Available prompt choices are `node-server`, `cloudflare-module`, `vercel`, `netlify`, and `aws-lambda`. `--preset` also accepts any [Nitro preset name](https://nitro.build/deploy).
+
+---
+
+## 3. Configuring a Nitro Preset
+
+Set the preset in `nitro.config.ts`:
+
+```ts title="nitro.config.ts"
+import { defineConfig } from "nitro/config";
+
+export default defineConfig({
+  preset: "node-server",
+});
+```
+
+Or override it per build without touching the config:
+
+```bash
+NITRO_PRESET=cloudflare-module pnpm build
+```
+
+---
+
+## 4. Supported Presets
+
+| Preset | Target Platform / Runtime | Build Output | Start / Deploy |
+| :--- | :--- | :--- | :--- |
+| `node-server` | Node.js (Docker, Fly.io, Render, VPS) | `.output/server/index.mjs` | `node .output/server/index.mjs` |
+| `node-cluster` | Multi-core Node.js Cluster | `.output/server/index.mjs` | `node .output/server/index.mjs` |
+| `bun` | Bun runtime | `.output/server/index.mjs` | `bun .output/server/index.mjs` |
+| `deno-server` | Deno server | `.output/server/index.mjs` | `deno run -A .output/server/index.mjs` |
+| `cloudflare-module` | Cloudflare Workers | `.output/server/index.mjs` | `npx wrangler deploy` |
+| `vercel` | Vercel Serverless & Edge | `.output/` | `vercel deploy` |
+| `aws-lambda` | AWS Lambda | `.output/server/index.mjs` | Zip / SAM / Serverless |
+| `netlify` | Netlify Functions & Edge | `.output/` | `netlify deploy` |
+
+---
+
+## 5. Platform Recipes
+
+<Tabs items={["Node / Docker","Cloudflare Workers","Vercel","AWS Lambda","Bun"]} groupId="deploy-target" persist>
+<Tab value="Node / Docker">
+Deploy the `node-server` preset to any long-running container host (Fly.io, Render, Railway, a VPS, or Kubernetes).
+
+```dockerfile title="Dockerfile"
+FROM node:22-alpine AS builder
+WORKDIR /app
+COPY package.json pnpm-lock.yaml ./
+RUN corepack enable && pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm build
+
+FROM node:22-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=3000
+COPY --from=builder /app/.output .output
+EXPOSE 3000
+CMD ["node", ".output/server/index.mjs"]
+```
+
+The `node-server` preset serves on `PORT` (default `3000`); Nitro's Node listener reads it from the environment. For a multi-core host, use the `node-cluster` preset instead.
+</Tab>
+
+<Tab value="Cloudflare Workers">
+```ts title="nitro.config.ts"
+import { defineConfig } from "nitro/config";
+
+export default defineConfig({
+  preset: "cloudflare-module",
+});
+```
+
+```json title="wrangler.jsonc"
+{
+  "name": "my-taser-api",
+  "main": "./.output/server/index.mjs",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"]
+}
+```
+
+```bash
+pnpm build
+npx wrangler deploy
+```
+
+<Callout type="warn" title="No Node-only hosts on Workers">
+  Express and Fastify rely on Node HTTP APIs and cannot run on `cloudflare-module`. Use the
+  Fetch-native hosts (`hono`, `elysia`) or no host at all.
+</Callout>
+</Tab>
+
+<Tab value="Vercel">
+```ts title="nitro.config.ts"
+import { defineConfig } from "nitro/config";
+
+export default defineConfig({
+  preset: "vercel",
+});
+```
+
+Push the repository and import it in the Vercel dashboard. Nitro writes the function output into `.output/`, which Vercel detects automatically. No `vercel.json` is required.
+</Tab>
+
+<Tab value="AWS Lambda">
+```ts title="nitro.config.ts"
+import { defineConfig } from "nitro/config";
+
+export default defineConfig({
+  preset: "aws-lambda",
+});
+```
+
+The build emits a standard Lambda handler at `.output/server/index.mjs`. Package `.output/` and point your function handler at `index.handler`; SAM, Serverless, or CDK all work without extra glue.
+</Tab>
+
+<Tab value="Bun">
+```ts title="nitro.config.ts"
+import { defineConfig } from "nitro/config";
+
+export default defineConfig({
+  preset: "bun",
+});
+```
+
+```bash
+pnpm build
+bun .output/server/index.mjs
+```
+
+Prefer the `bun` preset over running `node-server` output on Bun: it targets Bun's native HTTP server rather than Node compatibility shims.
+</Tab>
+</Tabs>
+
+---
+
+## 6. Fullstack Framework Deployments
+
+When Taser.js is mounted inside a fullstack framework, the framework's adapter owns deployment — do **not** add a standalone `nitro.config.ts`.
+
+| Framework | Deploy target | API route file |
+| :--- | :--- | :--- |
+| Next.js App Router | Vercel, self-hosted Node | `src/app/api/[[...slug]]/route.ts` |
+| Nuxt | Nitro presets (Nuxt's own) | `server/api/[...slug].ts` |
+| SvelteKit | `@sveltejs/adapter-*` | `src/routes/api/[...path]/+server.ts` |
+| React Router | React Router adapters | `app/routes/api.ts` |
+| TanStack Start | Nitro via TanStack Start | `src/routes/api/$.tsx` |
+
+Each integration guide includes the exact mount file. See [Frameworks](/docs/ecosystem/frameworks/tanstack-start).
+
+---
+
+## 7. Post-Deploy Checklist
+
+- **Health endpoint:** keep a `src/routes/health.get.ts` that touches your dependencies (database ping, cache read) so platform probes exercise the real path.
+- **Secrets:** `createContext()` boot code reads `process.env` once at startup; declare secrets in the platform dashboard, not in the image.
+- **Response validation:** `response.validate` is off in production by design, and only applies to routes that declare `.returns()`. Do not force it on — validate inputs, not every outgoing byte. See [Response Contracts](/docs/guides/responses/response#4-enforcing-return-shapes-returns).
+- **Cookies:** `cookie({ secret })` needs a stable 32+ byte secret per environment; rotating it invalidates all signed cookies.

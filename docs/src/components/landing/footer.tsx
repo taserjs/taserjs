@@ -65,7 +65,7 @@ export function Footer() {
             <ul className="space-y-2 text-xs text-fd-muted-foreground">
               <li>
                 <Link
-                  href="/docs/getting-started"
+                  href="/docs/tutorials/quickstart"
                   className="transition-colors hover:text-fd-foreground"
                 >
                   Quickstart Guide
@@ -73,7 +73,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/docs/routing/defining-routes"
+                  href="/docs/tutorials/build-a-protected-api"
                   className="transition-colors hover:text-fd-foreground"
                 >
                   Defining Routes
@@ -81,7 +81,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/docs/routing/file-conventions"
+                  href="/docs/reference/file-conventions"
                   className="transition-colors hover:text-fd-foreground"
                 >
                   File Conventions
@@ -89,7 +89,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/docs/routing/layouts-and-middleware"
+                  href="/docs/guides/pipeline/layouts"
                   className="transition-colors hover:text-fd-foreground"
                 >
                   Middleware & Layouts
@@ -97,7 +97,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/docs/getting-started/migration"
+                  href="/docs/ecosystem/host-passthrough-migration"
                   className="transition-colors hover:text-fd-foreground"
                 >
                   Migration Guide
@@ -164,18 +164,18 @@ export function Footer() {
             </h4>
             <ul className="space-y-2 text-xs text-fd-muted-foreground">
               <li>
-                <Link href="/docs/client" className="transition-colors hover:text-fd-foreground">
+                <Link href="/docs/guides/client/typed-client" className="transition-colors hover:text-fd-foreground">
                   Client RPC SDK
                 </Link>
               </li>
               <li>
-                <Link href="/docs/cli" className="transition-colors hover:text-fd-foreground">
+                <Link href="/docs/reference/config" className="transition-colors hover:text-fd-foreground">
                   Router CLI
                 </Link>
               </li>
               <li>
                 <Link
-                  href="/docs/plugins/vite"
+                  href="/docs/reference/plugin"
                   className="transition-colors hover:text-fd-foreground"
                 >
                   Vite Plugin
@@ -183,7 +183,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/docs/frameworks/nextjs"
+                  href="/docs/ecosystem/frameworks/nextjs"
                   className="transition-colors hover:text-fd-foreground"
                 >
                   Next.js App Router
@@ -191,7 +191,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/docs/validation/standard-schema"
+                  href="/docs/guides/pipeline/validation"
                   className="transition-colors hover:text-fd-foreground"
                 >
                   Standard Schema

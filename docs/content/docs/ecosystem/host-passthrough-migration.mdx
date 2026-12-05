@@ -1,0 +1,110 @@
+---
+title: Host Pass-Through
+description: "Adopt Taser.js incrementally without rewriting your existing Express, Fastify, Hono, or Elysia backend using host pass-through."
+icon: ArrowRightLeft
+---
+
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { Callout } from "fumadocs-ui/components/callout";
+
+You don't need a big-bang rewrite to adopt Taser.js. With **host pass-through**, Taser.js sits in front of your existing server: matched file routes run through Taser.js, and unmatched requests fall straight through to your legacy Express, Fastify, Hono, or Elysia app.
+
+```text
+[Incoming Request]
+       │
+       ▼
+[Taser.js File Routes] ── Match? ──► [Execute Taser.js Handler]
+       │ (No match)
+       ▼
+[Host App (Express / Fastify / Hono)] ──► [Legacy Route or 404]
+```
+
+---
+
+## 1. Scaffold or Create a Host Entry
+
+Scaffold directly with `--host`:
+
+```bash
+pnpm create taserjs@latest my-app --host express -y
+# Supported: express | fastify | hono | elysia
+```
+
+Or add the host file manually:
+- **`src/server.node.ts`** for Node HTTP hosts (**Express**, **Fastify**)
+- **`src/server.ts`** for Web Fetch hosts (**Hono**, **Elysia**, **Web Standard Fetch**)
+
+<Tabs items={["Express", "Fastify", "Hono", "Elysia"]} groupId="host-framework" persist>
+  <Tab value="Express">
+    ```ts title="src/server.node.ts"
+    import express from "express";
+
+    const app = express();
+    app.use(express.json());
+
+    app.get("/legacy/health", (_req, res) => {
+      res.json({ host: "express" });
+    });
+
+    export default app;
+    ```
+  </Tab>
+  <Tab value="Fastify">
+    ```ts title="src/server.node.ts"
+    import Fastify from "fastify";
+
+    const app = Fastify();
+
+    app.get("/legacy/health", async () => {
+      return { host: "fastify" };
+    });
+
+    export default app;
+    ```
+  </Tab>
+  <Tab value="Hono">
+    ```ts title="src/server.ts"
+    import { Hono } from "hono";
+
+    const app = new Hono();
+
+    app.get("/legacy/health", (c) => c.json({ host: "hono" }));
+
+    export default app;
+    ```
+  </Tab>
+  <Tab value="Elysia">
+    ```ts title="src/server.ts"
+    import { Elysia } from "elysia";
+
+    const app = new Elysia().get("/legacy/health", () => ({ host: "elysia" }));
+
+    export default app;
+    ```
+  </Tab>
+</Tabs>
+
+`@taserjs/plugin` detects `src/server.node.ts` or `src/server.ts` automatically and wires unmatched requests through `mountNodeHost` / `mountFetchHost` from `@taserjs/runtime`.
+
+<Callout type="warn" title="Node Hosts and Edge Presets">
+  Express and Fastify rely on Node.js HTTP APIs and cannot be combined with edge presets like
+  `cloudflare-module`. Use `node-server` or a Fetch-native host (`hono` / `elysia`) for edge
+  targets.
+</Callout>
+
+---
+
+## 2. Incremental Migration Playbook
+
+1. **Keep legacy routes untouched** in `src/server.node.ts` / `src/server.ts`.
+2. **Build all new endpoints in `src/routes/`** so they immediately get filesystem routing, Zod/Valibot validation, and `@taserjs/client` inference.
+3. **Migrate route-by-route:** Translate `app.use("/admin", authMw)` into `src/routes/admin.ts` (`t.layout("/admin/*")`), and move `app.get("/users/:id", ...)` into `src/routes/users/$id.get.ts`.
+4. **Delete the host file** once the last legacy route is migrated. Your app is now a pure standalone Taser.js server.
+
+| Express / Fastify Concept | Taser.js Equivalent |
+| :--- | :--- |
+| `app.use("/admin", auth)` | `src/routes/admin.ts` (`t.layout("/admin/*")`) |
+| `req.user = user` | `return next({ user })` -> `state.user` |
+| `req.params.id` / `req.body` | `.params(...)` / `.body(...)` -> `req.params` / `req.body` |
+| `res.status(201).json(data)` | `return created(data)` from `@taserjs/router/reply` |
+| `app.use(errorHandler)` | `defineTaser().onError(...)` + middleware `try/catch` |

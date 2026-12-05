@@ -1,6 +1,6 @@
 ---
 title: Introduction
-description: "High-performance, file-based REST API router for TypeScript. Zero runtime drift, cascading middleware context, and automatic client generation."
+description: "Type-safe, file-based REST APIs compiled to standard Hono. Cascading layout state, branch-scoped middleware enforced by tsc, and zero-codegen client RPC."
 icon: BookOpen
 ---
 
@@ -8,232 +8,164 @@ import { Card, Cards } from "fumadocs-ui/components/card";
 import { Callout } from "fumadocs-ui/components/callout";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 
-**Taser.js** is a modern, type-safe, file-based router designed for scalable Node.js and edge HTTP services. It bridges the gap between clean filesystem architecture and strict type safety.
+**Taser.js** brings TanStack Router's filesystem mental model to your TypeScript backend, compiling directly to a standard **Hono / Web Fetch** app.
 
-Traditional Node.js routing forces you to write manual route registries, perform unsafe type assertions on `req.user`, and maintain separate client types that drift over time. Taser.js solves these challenges by treating the filesystem as the source of truth, cascading middleware state through directory layouts, and generating a 100% typed client SDK.
+Most TypeScript backends drift over time: `Variables` generics get duplicated, `req.user as User` casts creep in, and auth middleware ends up mounted on the wrong URL branch. Taser.js makes your **filesystem** the single source of truth via a generated manifest (`src/.taserjs/routes.gen.ts`).
 
-**Layout Middleware**
+---
 
-```ts title="src/routes/users.ts"
+## See It in 15 Seconds
+
+```text
+src/routes/
+├── admin.ts              # Layout: authenticates & injects `state.user`
+└── admin/
+    └── reports.post.ts   # Route: inherits `state.user` with zero casts
+```
+
+1. **Parent layouts cascade typed `state`** down the directory tree:
+
+```ts title="src/routes/admin.ts"
 import { t } from "@taserjs/router";
 import { unauthorized } from "@taserjs/router/reply";
 
-// Applies to all routes under /users/*
-export default t.layout("/users/*").use(async ({ req, ctx }, next) => {
-  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  const user = token ? await ctx.db.findUserByToken(token) : null;
-  if (!user) {
-    return unauthorized({ message: "Unauthorized" });
-  }
-  return next({ user });
+export default t.layout("/admin/*").use(async ({ ctx, req }, next) => {
+  const user = await ctx.db.verifyUser(req.headers.get("authorization"));
+  if (!user) return unauthorized({ message: "Unauthorized" });
+
+  return next({ user }); // Flows into every route under /admin/*
 });
 ```
 
-**Route Handler**
+2. **Handlers get cascaded `state` and validated inputs** with compile-time branch protection:
 
-```ts title="src/routes/users/$id.get.ts"
-import { json, notFound, forbidden } from "@taserjs/router/reply";
-import { z } from "zod";
+```ts title="src/routes/admin/reports.post.ts"
 import { t } from "@taserjs/router";
+import { created } from "@taserjs/router/reply";
+import { z } from "zod";
 
 export default t
-  .get("/users/:id")
-  .params(z.object({ id: z.string().uuid() }))
-  .query(z.object({ includeProfile: z.coerce.boolean().default(false) }))
-  .handler(async ({ req, ctx, state }) => {
-    // req.params.id is typed as string (UUID)
-    // req.query.includeProfile is typed as boolean
-    // state contains data injected by layout middlewares
-    const isAdmin = await ctx.db.isUserAdmin(state.user.id);
-    if (!isAdmin) {
-      return forbidden({ message: "Forbidden" });
-    }
-
-    const user = await ctx.db.findUserById(req.params.id);
-    if (!user) {
-      return notFound({ message: "User not found" });
-    }
-
-    return json(user);
+  .post("/admin/reports")
+  .body(z.object({ title: z.string().min(1) }))
+  .handler(({ req, state }) => {
+    // `state.user` comes from admin.ts; `req.body.title` is validated by Zod
+    return created({ id: crypto.randomUUID(), by: state.user.id, title: req.body.title });
   });
 ```
 
-<Callout type="info" title="Route Path Strings Are Generated Automatically">
-  The path string passed to `t.get()`, `t.post()`, `t.layout()`, etc. is generated automatically by
-  the dev watcher (`vite dev`, `next dev`) or `@taserjs/cli` when route files are first created
-  (e.g. via `touch src/routes/...`). You do not need to author this string by hand.
+3. **End-to-end typed client** infers paths, inputs, and return shapes straight from `AppManifest`:
+
+```ts title="src/client.ts"
+import { createClient } from "@taserjs/client";
+import type { AppManifest } from "./.taserjs/routes.gen.js";
+
+const api = createClient<AppManifest>({ baseUrl: "http://localhost:3000" });
+const res = await api.admin.reports.$post({ body: { title: "Q4 Metrics" } });
+const data = await res.json();
+//    ^? { id: string; by: string; title: string }
+```
+
+<Callout type="info" title="Path Strings Are Auto-Scaffolded">
+  You never maintain `"/admin/reports"` by hand. The Vite dev watcher or `@taserjs/cli` scaffolds
+  the synced path when you create an empty route file.
 </Callout>
 
 ---
 
-## Why Taser.js?
+## Core Capabilities
 
 <Cards>
   <Card
-    title="Deterministic File Routing"
-    description="Drop .get.ts, .post.ts, or .put.ts files into your routes directory. Routes, parameters, and splats are discovered automatically with virtual module HMR."
+    title="Cascading Filesystem Types"
+    href="/docs/guides/pipeline/layouts"
+    description="Directory layouts cascade typed state and validated inputs down the route tree with zero casts."
   />
   <Card
-    title="Cascading Context Inference"
-    description="Middleware state declared in folder layouts flows into the state facet for child routes with zero typecasting or global namespace pollution."
+    title="Dual-Layer Context & Services"
+    href="/docs/guides/data-flow/cascading-types"
+    description="Separate boot/request dependencies from dynamic middleware-injected services like cookies."
   />
   <Card
-    title="Compile-Time Return Contracts"
-    description="Declare response schemas with .returns(). The TypeScript compiler verifies that your handler return shapes match your published API contracts."
+    title="Branch-Scoped Protection"
+    href="/docs/guides/pipeline/middlewares"
+    description="Bind reusable middleware to a URL branch so tsc rejects mis-mounted guards at build time."
   />
   <Card
-    title="Standard Schema Validation"
-    description="Validate query parameters, path params, headers, and request bodies using Zod, ArkType, Valibot, or any Standard Schema library."
+    title="Onion Response Transforms"
+    href="/docs/guides/responses/onion-transforms"
+    description="Wrap or mutate outgoing responses in middleware, use tree-shakeable reply helpers, or adapt Hono middleware."
   />
   <Card
-    title="Vite Native & Nitro Presets"
-    description="Vite-native development with virtual routing and instant HMR. Deploy anywhere using Nitro multi-cloud presets, or embed inside Next.js and host apps."
+    title="Zero-Codegen RPC Client"
+    href="/docs/guides/client/typed-client"
+    description="Autocomplete routes, inputs, and response payloads directly from your route manifest without OpenAPI codegen."
   />
   <Card
-    title="Zero-Drift Typed Client"
-    description="Export your router type and call your backend using an auto-completing, fully typed client that guarantees 1:1 parity with server endpoints."
+    title="Adopt Without Rewriting"
+    href="/docs/ecosystem/host-passthrough-migration"
+    description="Run standalone via Vite/Nitro, embed in Next.js/TanStack Start, or mount in front of Express/Fastify."
   />
 </Cards>
 
 ---
 
-## How Taser.js Works
+## Explore the Docs
 
-Taser.js operates around a deterministic, fully type-safe request lifecycle:
+These docs follow the **Diátaxis** framework so you can jump straight to what you need:
 
-<RequestFlowDiagram />
-
-<Callout type="info" title="Vite-Powered Virtual Modules">
-  Taser.js integrates with Vite via `@taserjs/plugin/vite`. Routes are loaded virtually during
-  development with instant HMR and bundled into optimized production artifacts via Nitro deployment
-  presets.
-</Callout>
-
----
-
-## Scaffold with create-taserjs
-
-Get up and running in seconds using the official scaffolding CLI. Customize your stack across four dimensions:
-
-- **Base framework**: API only (`none`), a Vite web app (`tanstack-router`, or `vite` with a React, Vue, Svelte, Solid or Preact template), or a fullstack framework (`react-router`, `tanstack-start`, `nextjs`, `nuxt`, `sveltekit`).
-- **Deployment**: a Nitro preset: `node-server` (the default), `cloudflare-module`, `vercel`, `netlify`, `aws-lambda`.
-- **Database & Driver**: Drizzle, Prisma, or Kysely with SQLite, PostgreSQL, or MySQL (`--db <odm> --driver <driver>`).
-- **Standard Add-ons**: Zod, ArkType, or Valibot for schema validation; Pino or Winston for structured logging.
-
-<Tabs items={["Interactive", "Non-Interactive"]} groupId="scaffold-mode" persist>
-  <Tab value="Interactive">
-    ```bash
-    pnpm create taserjs@latest my-api
-    ```
-
-  </Tab>
-  <Tab value="Non-Interactive">
-    ```bash
-    pnpm create taserjs@latest my-api \
-      --framework none \
-      --preset node-server \
-      --db drizzle \
-      --driver postgres \
-      --validator zod \
-      --logger pino \
-      -y
-    ```
-    
-  </Tab>
-</Tabs>
-
-For full flag definitions and project structure options, see the [Quickstart Guide](/docs/getting-started).
+<Cards>
+  <Card
+    title="Tutorials (Start Here)"
+    href="/docs/tutorials/quickstart"
+    description="Step-by-step lessons: scaffold a project and build a protected, type-safe API end-to-end."
+  />
+  <Card
+    title="How-To Guides"
+    href="/docs/guides/getting-started/application"
+    description="Grouped by request pipeline: building blocks, layouts and middleware, validation, cascading types, responses and errors, and the typed client."
+  />
+  <Card
+    title="How It Works"
+    href="/docs/how-it-works/architecture"
+    description="Understand the TanStack-inspired mental model, request lifecycle, and file conventions."
+  />
+  <Card
+    title="Ecosystem"
+    href="/docs/ecosystem/scaffolding"
+    description="Scaffolding flags, framework integrations (Next.js, Nuxt, SvelteKit, React Router, TanStack Start), and host pass-through."
+  />
+  <Card
+    title="Deploy & Test"
+    href="/docs/guides/deployment-and-testing/deployment"
+    description="Nitro presets and platform recipes for every runtime, plus a Vitest guide for in-process route tests."
+  />
+  <Card
+    title="Reference"
+    href="/docs/reference/router-api"
+    description="Lookup tables for @taserjs/router, @taserjs/client, plugins, and @taserjs/cli."
+  />
+</Cards>
 
 ---
 
 ## AI Agent Skill
 
-Equip your AI coding assistant (Cursor, Claude Code, Windsurf, GitHub Copilot, Cline, Codex) with expert knowledge of Taser.js file routing conventions, cascading layouts, Standard Schema validation, and typed client RPC.
-
-Install the official skill using the open agent skills CLI:
+Taser.js is built for AI-assisted workflows: deterministic filenames plus `taser generate && tsc --noEmit` catch route collisions and missing auth boundaries before code lands. Equip your coding assistant with the official skill:
 
 <Tabs items={["npx", "pnpm", "bun"]} groupId="skills-pm" persist>
   <Tab value="npx">
-```bash 
-npx skills add taserjs/taserjs 
-```
-
+    ```bash
+    npx skills add taserjs/taserjs
+    ```
   </Tab>
   <Tab value="pnpm">
-  ```bash 
-  pnpm dlx skills add taserjs/taserjs 
-  ```
+    ```bash
+    pnpm dlx skills add taserjs/taserjs
+    ```
   </Tab>
   <Tab value="bun">
-  ```bash 
-  bunx skills add taserjs/taserjs 
-  ```
+    ```bash
+    bunx skills add taserjs/taserjs
+    ```
   </Tab>
 </Tabs>
-
-### What the Skill Teaches Your Assistant
-
-- **Filesystem Conventions**: Eliminates hallucinated routes by strictly adhering to verb suffixes (`.get.ts`, `.post.ts`), dynamic parameters (`$id`), splats (`$`), and layout middleware.
-- **Layout and Middleware Inheritance**: Guides assistants to declare cascading layouts and middleware that flow into child routes via `state` without unsafe type assertions.
-- **Validation & Return Contracts**: Guides assistants to declare schemas with Zod, ArkType, or Valibot while pairing status codes with standalone reply helpers (`json`, `created`, `notFound`).
-- **Host Migrations & Client RPC**: Guides incremental migrations from Express, Fastify, and Hono using host pass-through adapters and generates typed `@taserjs/client` calls.
-
-### Example Prompts
-
-Once installed, your AI assistant will reference Taser.js rules automatically. Try prompts like:
-
-```text
-"Set up Taser.js API routes in my Next.js project with Zod schema validation, an auth layout, and a typed client."
-```
-
-```text
-"Create a type-safe POST /api/users endpoint in Taser.js with body validation and compile-time return contracts."
-```
-
-```text
-"Migrate my existing Express routes to Taser.js using host pass-through without breaking current APIs."
-```
-
----
-
-## Quick Navigation
-
-Explore the documentation to start building or migrating your existing server:
-
-<Cards>
-  <Card
-    title="Quickstart Guide"
-    href="/docs/getting-started"
-    description="Scaffold a complete, production-ready project in seconds using create-taserjs."
-  />
-  <Card
-    title="Migration Guide"
-    href="/docs/getting-started/migration"
-    description="Incrementally migrate existing Express or Fastify APIs with zero downtime using host pass-through."
-  />
-  <Card
-    title="Manual Installation"
-    href="/docs/getting-started/manual-installation"
-    description="Configure Taser.js with Vite, Nitro deployment presets, Next.js, or host frameworks."
-  />
-  <Card
-    title="File-Based Routing"
-    href="/docs/routing/file-conventions"
-    description="Master directory conventions, path params ($id), optional params ({-$id}), splats ($), and pathless layouts."
-  />
-  <Card
-    title="Validation & Standard Schema"
-    href="/docs/validation/standard-schema"
-    description="Validate query, params, body, and state with Zod, ArkType, and Valibot."
-  />
-  <Card
-    title="Responses & Error Handling"
-    href="/docs/responses/reply-helpers"
-    description="Use reply helpers, stream responses, and catch unexpected errors cleanly."
-  />
-  <Card
-    title="Typed Client SDK"
-    href="/docs/client"
-    description="Consume your API endpoints in React, Vue, Svelte, or mobile apps with full type safety."
-  />
-</Cards>

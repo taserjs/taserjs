@@ -1,0 +1,87 @@
+---
+title: "@taserjs/plugin"
+description: "API reference for @taserjs/plugin across Vite, Next.js, Nitro, Webpack, Rspack, Rollup, Rolldown, and Esbuild."
+icon: Plug
+---
+
+import { TypeTable } from "@/components/type-table";
+import { Callout } from "fumadocs-ui/components/callout";
+
+`@taserjs/plugin` scans `routesDir`, generates `routes.gen.ts` with HMR in development, and compiles server/host entries during production builds.
+
+Path layout (`serverDir`, `routesDir`, `outputDir`, `app`) lives in [taserjs.config.ts](/docs/reference/config). URL prefixes use `defineTaser().basePath(...)`.
+
+---
+
+## 1. Subpath Exports
+
+| Subpath Export | Adapter | Target |
+| :--- | :--- | :--- |
+| `@taserjs/plugin/vite` | `taser(options?)` | Vite, TanStack Start, Nuxt, SvelteKit, React Router |
+| `@taserjs/plugin/next` | `createTaser(options?)` | Next.js App Router (`next.config.ts`) |
+| `@taserjs/plugin/nitro` | `taser(options?)` | Standalone Nitro module |
+| `@taserjs/plugin/webpack` | `taser(options?)` | Webpack |
+| `@taserjs/plugin/rspack` | `taser(options?)` | Rspack |
+| `@taserjs/plugin/rollup` | `taser(options?)` | Rollup |
+| `@taserjs/plugin/rolldown` | `taser(options?)` | Rolldown |
+| `@taserjs/plugin/esbuild` | `taser(options?)` | Esbuild |
+
+<Callout type="info">
+  Always import a subpath export. The `@taserjs/plugin` root is not part of the public API.
+</Callout>
+
+---
+
+## 2. `TaserPluginOptions` (Vite, Nitro & Bundlers)
+
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+import { taser } from "@taserjs/plugin/vite";
+
+export default defineConfig({
+  plugins: [taser({ server: true })],
+});
+```
+
+<TypeTable
+  type={{
+    server: {
+      description: "Enable dev server middleware and production serve shim where supported.",
+      type: "boolean",
+      default: "true",
+    },
+    serverEntry: {
+      description: "Optional host entry path. Auto-detects server.ts / server.node.ts when omitted.",
+      type: "string",
+      default: "undefined",
+    },
+    config: {
+      description: "Path to taserjs.config.ts (or .js/.mjs/.cjs).",
+      type: "string",
+      default: "undefined",
+    },
+    cwd: {
+      description: "Project root for resolving config and paths.",
+      type: "string",
+      default: "process.cwd()",
+    },
+    standalone: {
+      description: "With Nitro: whether Taser owns the app pipeline (true) or registers as a handler (false).",
+      type: "boolean",
+      default: "true",
+    },
+  }}
+/>
+
+---
+
+## 3. `NextTaserOptions` (`@taserjs/plugin/next`)
+
+```ts title="next.config.ts"
+import { createTaser } from "@taserjs/plugin/next";
+
+const withTaser = createTaser({ config: "./taserjs.config.ts" });
+export default withTaser({});
+```
+
+Accepts `{ cwd?: string; config?: string }`.
