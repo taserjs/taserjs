@@ -1,4 +1,5 @@
-// Runs the real framework generators, links the workspace's Taser.js packages, and builds each result.
+// Runs the real framework generators and builds each result. By default the Taser.js packages are
+// linked from the workspace; pass --release to install the latest published versions from npm instead.
 // Slow and network-bound, so it runs on a schedule (see .github/workflows/scaffold-e2e.yml), not per PR.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -131,16 +132,19 @@ async function smokeTest(projectDir, testCase) {
 const run = (command, args, cwd) =>
   execFileSync(command, args, { cwd, stdio: ["ignore", "inherit", "inherit"] });
 
-function pinWorkspacePackages(projectDir, { dependencies, devDependencies }) {
+// Every dependency comes from npm at its latest version, except the workspace Taser.js packages,
+// which are linked unless `useRelease` asks for the published release instead.
+function pinDependencies(projectDir, { dependencies, devDependencies }, useRelease) {
   const file = join(projectDir, "package.json");
   const pkg = JSON.parse(readFileSync(file, "utf-8"));
   const target = (names, key) => {
     pkg[key] ??= {};
     for (const name of names) {
       const bare = name.replace(/(?<=.)@.*$/, "");
-      pkg[key][bare] = WORKSPACE_PACKAGES.has(bare)
-        ? `link:${join(PACKAGES_DIR, bare.replace("@taserjs/", ""))}`
-        : "latest";
+      pkg[key][bare] =
+        !useRelease && WORKSPACE_PACKAGES.has(bare)
+          ? `link:${join(PACKAGES_DIR, bare.replace("@taserjs/", ""))}`
+          : "latest";
     }
   };
   target(dependencies, "dependencies");
@@ -162,7 +166,7 @@ function widenTurbopackRoot(projectDir) {
   );
 }
 
-function runCase(testCase, workDir) {
+function runCase(testCase, workDir, useRelease) {
   const projectDir = join(workDir, caseName(testCase));
   mkdirSync(workDir, { recursive: true });
 
@@ -173,8 +177,8 @@ function runCase(testCase, workDir) {
     skipInstall: true,
     ...testCase,
   }).then((result) => {
-    pinWorkspacePackages(projectDir, result);
-    if (testCase.framework === "nextjs") widenTurbopackRoot(projectDir);
+    pinDependencies(projectDir, result, useRelease);
+    if (testCase.framework === "nextjs" && !useRelease) widenTurbopackRoot(projectDir);
     run("pnpm", ["install", "--ignore-workspace"], projectDir);
     run("pnpm", ["run", "build"], projectDir);
     return testCase.host || testCase.framework === "vite" || FRAMEWORK_SERVERS[testCase.framework]
@@ -183,17 +187,33 @@ function runCase(testCase, workDir) {
   });
 }
 
-const only = process.argv[2];
+// pnpm forwards its `--` separator to the script, so drop it before parsing.
+const args = process.argv.slice(2).filter((arg) => arg !== "--");
+const flags = args.filter((arg) => arg.startsWith("--"));
+const unknownFlags = flags.filter((flag) => flag !== "--release");
+if (unknownFlags.length > 0) {
+  console.error(`Unknown flag${unknownFlags.length > 1 ? "s" : ""}: ${unknownFlags.join(", ")}`);
+  process.exit(1);
+}
+
+const useRelease = flags.includes("--release");
+const only = args.find((arg) => !arg.startsWith("--"));
 const selected = only ? CASES.filter((testCase) => caseName(testCase).startsWith(only)) : CASES;
 const workDir = mkdtempSync(join(tmpdir(), "taser-scaffold-e2e-"));
 const failures = [];
+
+console.log(
+  useRelease
+    ? "Using the latest @taserjs packages from npm"
+    : "Linking @taserjs packages from the workspace",
+);
 
 for (const testCase of selected) {
   console.log(`\n=== ${caseName(testCase)} ===`);
   try {
     // Sequential on purpose: each case installs and builds a full project, and logs stay readable.
     // oxlint-disable-next-line no-await-in-loop
-    await runCase(testCase, workDir);
+    await runCase(testCase, workDir, useRelease);
   } catch (error) {
     failures.push(caseName(testCase));
     console.error(`FAILED ${caseName(testCase)}: ${error.message}`);

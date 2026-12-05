@@ -47,6 +47,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "e2e": "pnpm run build && node scripts/scaffold-e2e.mjs",
+    "e2e:release": "pnpm run build && node scripts/scaffold-e2e.mjs --release",
     "lint": "oxlint .",
     "prepublishOnly": "pnpm run build"
   },
