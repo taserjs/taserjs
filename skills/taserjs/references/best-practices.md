@@ -38,6 +38,7 @@ Route handlers should parse parameters, delegate to domain services, and return 
 import { t } from "@taserjs/router";
 import { json, notFound } from "@taserjs/router/reply";
 import { z } from "zod";
+
 import { getUserById } from "../../services/users.service.js";
 
 export default t
@@ -66,6 +67,7 @@ Enforce a uniform JSON error envelope across the entire API:
 // src/taser.ts
 import { defineTaser } from "@taserjs/router";
 import { badRequest, internalServerError, notFound } from "@taserjs/router/reply";
+
 import { context } from "./context.js";
 
 export default defineTaser()
@@ -152,6 +154,7 @@ Attach to any route:
 // src/routes/users.get.ts
 import { t } from "@taserjs/router";
 import { json } from "@taserjs/router/reply";
+
 import { pagination } from "../middleware/pagination.js";
 
 export default t

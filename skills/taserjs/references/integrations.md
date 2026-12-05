@@ -60,10 +60,10 @@ export const HEAD = handle;
 Taser.js automatically detects TanStack Start in `vite.config.ts` (`plugins: [taser()]`):
 
 ```ts
-// vite.config.ts
-import { defineConfig } from "vite";
 import { tanstackStart } from "@tanstack/start/vite";
 import { taser } from "@taserjs/plugin/vite";
+// vite.config.ts
+import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [taser(), tanstackStart()],
@@ -76,6 +76,7 @@ Mount the API route in TanStack Start:
 // src/routes/api/$.tsx
 // @ts-nocheck
 import { createFileRoute } from "@tanstack/react-router";
+
 import { app } from "../../server/.taserjs/routes.gen";
 
 const handle = ({ request }: { request: Request }) => app.fetch(request);
@@ -102,10 +103,10 @@ export const Route = createFileRoute("/api/$")({
 Add `taser()` to `vite.config.ts`:
 
 ```ts
-// vite.config.ts
-import { defineConfig } from "vite";
 import { reactRouter } from "@react-router/dev/vite";
 import { taser } from "@taserjs/plugin/vite";
+// vite.config.ts
+import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [reactRouter(), taser()],
@@ -117,6 +118,7 @@ Mount a resource route:
 ```ts
 // app/routes/api.ts
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+
 import { app } from "../server/.taserjs/routes.gen";
 
 const handle = ({ request }: LoaderFunctionArgs | ActionFunctionArgs) => app.fetch(request);
@@ -186,10 +188,10 @@ export { default } from "./[...slug]";
 Add `taser()` to `vite.config.ts`:
 
 ```ts
-// vite.config.ts
-import { defineConfig } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { taser } from "@taserjs/plugin/vite";
+// vite.config.ts
+import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [sveltekit(), taser()],
@@ -199,9 +201,9 @@ export default defineConfig({
 Mount the fallback handler:
 
 ```ts
+import { app } from "../../../server/.taserjs/routes.gen";
 // src/routes/api/[...path]/+server.ts
 import type { RequestHandler } from "./$types";
-import { app } from "../../../server/.taserjs/routes.gen";
 
 export const fallback: RequestHandler = ({ request }) => app.fetch(request);
 ```
@@ -213,11 +215,11 @@ export const fallback: RequestHandler = ({ request }) => app.fetch(request);
 In a Vite Single Page App (React, Vue, Svelte, Solid, Preact), Vite serves client assets while Taser runs alongside Vite's dev server:
 
 ```ts
+import { taser } from "@taserjs/plugin/vite";
+import react from "@vitejs/plugin-react";
+import { nitro } from "nitro/vite";
 // vite.config.ts
 import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
-import { taser } from "@taserjs/plugin/vite";
-import { nitro } from "nitro/vite";
 
 export default defineConfig({
   plugins: [taser({ standalone: false }), react(), nitro()],
