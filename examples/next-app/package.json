@@ -13,20 +13,20 @@
     "@taserjs/client": "workspace:*",
     "@taserjs/router": "workspace:*",
     "@taserjs/runtime": "workspace:*",
-    "next": "16.3.3",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
-    "zod": "^3.24.2"
+    "next": "16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@taserjs/cli": "workspace:*",
     "@taserjs/plugin": "workspace:*",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "babel-plugin-react-compiler": "1.0.0",
-    "rimraf": "^6.0.1",
-    "typescript": "^5"
+    "rimraf": "^6.1.4",
+    "typescript": "~6.0.3"
   },
   "packageManager": "pnpm@10.6.2"
 }

@@ -17,6 +17,7 @@ Initialize the client with `createClient`:
 ```ts
 // src/lib/api.ts
 import { createClient } from "@taserjs/client";
+
 import type { AppManifest } from "@/server/.taserjs/routes.gen";
 
 export const api = createClient<AppManifest>({
@@ -102,8 +103,9 @@ const res = await api.users.avatar.$post({
 Test client calls in test suites (Vitest, Jest) without running an HTTP server by passing `app.request` to `fetch`:
 
 ```ts
-import { describe, expect, it } from "vitest";
 import { createClient } from "@taserjs/client";
+import { describe, expect, it } from "vitest";
+
 import { app, type AppManifest } from "./.taserjs/routes.gen.js";
 
 const client = createClient<AppManifest>({

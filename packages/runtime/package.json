@@ -82,15 +82,15 @@
   "dependencies": {
     "@taserjs/router": "workspace:*",
     "@taserjs/utils": "workspace:*",
-    "hono": "^4.10.3",
-    "srvx": "^1.0.4"
+    "hono": "catalog:",
+    "srvx": "^1.0.8"
   },
   "devDependencies": {
-    "publint": "^0.3.22",
-    "rimraf": "^6.0.1",
-    "tsdown": "^0.23.0",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.10"
+    "publint": "catalog:",
+    "rimraf": "^6.1.4",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=20.19"

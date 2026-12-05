@@ -26,6 +26,7 @@ Supported drivers: `sqlite` (`better-sqlite3`), `postgres` (`pg`), `mysql` (`mys
 ```ts
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
+
 import * as schema from "./schema.js";
 
 export function createDb() {
@@ -61,6 +62,7 @@ Supported drivers: `sqlite` (`@prisma/adapter-better-sqlite3`), `postgres` (`@pr
 
 ```ts
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+
 import { PrismaClient } from "./prisma/client.js";
 
 export function createDb() {
@@ -94,6 +96,7 @@ Supported drivers: `sqlite` (`better-sqlite3`), `postgres` (`pg`), `mysql` (`mys
 ```ts
 import Database from "better-sqlite3";
 import { Kysely, SqliteDialect } from "kysely";
+
 import type { DB } from "./schema.js";
 
 export function createDb() {
@@ -142,6 +145,7 @@ Attach database and logger instances in `src/context.ts`:
 ```ts
 // src/context.ts
 import { createContext } from "@taserjs/router";
+
 import { createDb } from "./db/index.js";
 import { createLogger } from "./logger.js";
 

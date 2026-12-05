@@ -15,6 +15,7 @@ Import `app` directly from the generated manifest:
 ```ts
 // tests/users.test.ts
 import { describe, expect, it } from "vitest";
+
 import { app } from "../src/.taserjs/routes.gen.js";
 
 describe("Users API", () => {
@@ -60,9 +61,10 @@ describe("Users API", () => {
 Test full end-to-end type safety in-process by passing `app.request` to `createClient`:
 
 ```ts
+import { createClient } from "@taserjs/client";
 // tests/client.test.ts
 import { describe, expect, it } from "vitest";
-import { createClient } from "@taserjs/client";
+
 import { app, type AppManifest } from "../src/.taserjs/routes.gen.js";
 
 const client = createClient<AppManifest>({

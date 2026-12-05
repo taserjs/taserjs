@@ -9,6 +9,7 @@ Context provides typed singletons and per-request metadata across all routes and
 ```ts
 // src/context.ts
 import { createContext } from "@taserjs/router";
+
 import { createDb } from "./db/index.js";
 import { createLogger } from "./logger.js";
 
@@ -33,6 +34,7 @@ Attach to the app definition:
 ```ts
 // src/taser.ts
 import { defineTaser } from "@taserjs/router";
+
 import { context } from "./context.js";
 
 export default defineTaser().context(context);

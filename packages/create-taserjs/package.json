@@ -47,23 +47,24 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "e2e": "pnpm run build && node scripts/scaffold-e2e.mjs",
+    "e2e:release": "pnpm run build && node scripts/scaffold-e2e.mjs --release",
     "lint": "oxlint .",
     "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
-    "@clack/prompts": "^0.11.0",
+    "@clack/prompts": "^1.9.0",
     "magicast": "^0.5.5",
-    "package-manager-detector": "^1.8.0",
+    "package-manager-detector": "^1.10.0",
     "picocolors": "^1.1.1",
-    "yargs": "^18.1.0"
+    "yargs": "^18.2.0"
   },
   "devDependencies": {
     "@types/yargs": "^17.0.35",
-    "publint": "^0.3.22",
-    "rimraf": "^6.0.1",
-    "tsdown": "^0.23.0",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.10"
+    "publint": "catalog:",
+    "rimraf": "^6.1.4",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=20.19"

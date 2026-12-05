@@ -93,6 +93,22 @@ describe("createTaserApp with defineTaser and error boundaries", () => {
               }),
             },
           },
+          "/thrown-response-with-schema": {
+            GET: {
+              route: t
+                .get("/thrown-response-with-schema")
+                .query({
+                  "~standard": {
+                    version: 1,
+                    vendor: "test",
+                    validate: (value: unknown) => ({ value: value as Record<string, unknown> }),
+                  },
+                })
+                .handler(async () => {
+                  throw new Response("Schema Forbidden", { status: 403 });
+                }),
+            },
+          },
           "/crash": {
             GET: {
               route: t.get("/crash").handler(async () => {
@@ -124,6 +140,12 @@ describe("createTaserApp with defineTaser and error boundaries", () => {
     expect(thrownRes.status).toBe(403);
     const thrownText = await thrownRes.text();
     expect(thrownText).toBe("Custom Forbidden");
+    expect(onErrorSpy).not.toHaveBeenCalled();
+
+    // 3b. Thrown Response with sync schema -> 403, onError NOT called
+    const thrownSchemaRes = await app.request("/thrown-response-with-schema");
+    expect(thrownSchemaRes.status).toBe(403);
+    expect(await thrownSchemaRes.text()).toBe("Schema Forbidden");
     expect(onErrorSpy).not.toHaveBeenCalled();
 
     // 4. Unhandled 500 crash -> routes to custom onError
