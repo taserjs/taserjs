@@ -1,7 +1,7 @@
 "use client";
 
 import { DynamicCodeBlock } from "fumadocs-ui/components/dynamic-codeblock";
-import { AlertCircle, CheckCircle2, FileCode, Layers, ShieldCheck, Waypoints } from "lucide-react";
+import { AlertCircle, CheckCircle2, Layers, Plug, ShieldAlert, Waypoints } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "@/lib/cn";
@@ -28,157 +28,146 @@ interface TabData {
 const tabs: TabData[] = [
   {
     id: "context",
-    label: "Middleware & Context",
+    label: "Context & Auth Drift",
     icon: Layers,
-    problemTitle: "The Type Assertion Trap",
-    problemBadge: "Type Casting Required",
-    problemFilename: "server.ts",
-    problemCode: `// Middleware attaches data to req
-app.use((req, res, next) => {
-  req.user = getUser(req); // untyped assignment
-  next();
+    problemTitle: "Express / Hono (Manual Wiring)",
+    problemBadge: "Generic & Cast Drift",
+    problemFilename: "hono-admin.ts",
+    problemCode: `// Real Hono: the user is stored in an env-typed Variables map.
+type AdminEnv = { Variables: { user: User } };
+const admin = new Hono<AdminEnv>();
+
+admin.use(async (c, next) => {
+  c.set("user", await verifyUser(c)); // string-keyed, no relation to /admin
+  await next();
 });
 
-// Downstream handler has NO type inference
-app.post("/private", validateBody(schema), (req, res) => {
-  const user = req.user as User;       // ⚠️ manual typecast
-  const body = req.body as PostBody;   // ⚠️ manual typecast
-  const query = req.query as Query;    // ⚠️ manual typecast
-  res.send({ ok: true });
+admin.post("/reports", (c) => {
+  const user = c.get("user"); // typed only if every mount repeats AdminEnv
+  return c.json({ by: user.id });
 });`,
-    solutionTitle: "Cascading Typed Pipeline",
-    solutionBadge: "100% Inferred State",
-    solutionFilename: "routes/admin.ts + routes/admin/reports.post.ts",
-    solutionCode: `// Middleware validates and passes state via next()
-export default t.layout("/admin/*").use(async ({ req, ctx }, next) => {
-  const token = req.headers.get("authorization");
-  const user = await verifyUser(token);
-  if (!user) throw new Error("Unauthorized");
-  return next({ user }); // Merges into state
+    solutionTitle: "Taser.js (Cascading Layouts)",
+    solutionBadge: "Zero Casts or Generics",
+    solutionFilename: "routes/admin.ts → routes/admin/reports.post.ts",
+    solutionCode: `// routes/admin.ts — a layout is middleware for a whole subtree.
+// It declares no handler and repeats no type parameters.
+export default t.layout("/admin/*").use(async ({ ctx, req }, next) => {
+  const user = await ctx.db.verifyUser(req.headers.get("authorization"));
+  if (!user) return unauthorized({ message: "Unauthorized" });
+  return next({ user }); // cascades into state for /admin/*
 });
 
-// Handler receives fully-inferred facets automatically
+// routes/admin/reports.post.ts — state.user is inferred, never imported
 export default t
   .post("/admin/reports")
-  .body(ReportInputSchema)
-  .handler(async ({ req, state }) => {
-    const user = state.user; // ✓ Inferred User from next({ user })
-    const body = req.body;   // ✓ Inferred ReportInput
-    return json({ created: true, by: user.id });
+  .body(z.object({ title: z.string().min(1) }))
+  .handler(({ req, state }) => {
+    return created({ by: state.user.id, title: req.body.title });
   });`,
     takeaway:
-      "In Taser.js, middleware return state flows into the state facet with zero typecasting or Express global interface hacks.",
+      "The folder sets middleware order and carries typed state downward — no Variables generics to repeat and no cast to write.",
   },
   {
-    id: "discovery",
-    label: "Route Discoverability",
-    icon: FileCode,
-    problemTitle: "Scattered Handlers & Manual Wiring",
-    problemBadge: "Spaghetti Wiring",
-    problemFilename: "src/routes/index.ts",
-    problemCode: `// Handlers scattered in random directories:
-// - src/handlers/save-private-handler.ts
-// - src/controllers/reportsController.ts
-// - src/api/v2/adminOps.ts
+    id: "scope",
+    label: "Middleware Scope",
+    icon: ShieldAlert,
+    problemTitle: "Hono (Runtime Mount Order)",
+    problemBadge: "Silent Auth Bypass Risk",
+    problemFilename: "src/app.ts",
+    problemCode: `// Everything is mounted by path string, in one place:
+app.use("/api/v1/admin/*", requireAuth);
+app.route("/api/v1/admin", adminRouter);
 
-// Must be wired manually with correct prefix & ordering
-app.use("/api/v1/admin", authMiddleware, adminRouter);
-adminRouter.post("/reports/export", exportHandler);
-adminRouter.get("/reports/:id", getReportHandler);
-// ⚠️ Easy to register in wrong order or miss auth!`,
-    solutionTitle: "Deterministic File-Based Routing",
-    solutionBadge: "Zero Manual Tables",
-    solutionFilename: "src/routes",
-    solutionCode: `// src/taser.ts — uninstantiated definition
-export default defineTaser({ response: { validate: true } })
-  .context(context);
-
-// Directory paths match API endpoints automatically:
-//
-// src/routes/
-// ├── $.ts                      -> Root Middleware
-// ├── admin.ts                   -> Scoped /admin/* Middleware
-// └── admin/
-//     ├── reports.ts              -> Scoped /admin/reports/* Middleware
-//     └── reports/
-//         ├── index.get.ts      -> GET  /admin/reports
-//         ├── index.post.ts    -> POST /admin/reports
-//         └── $id.get.ts        -> GET  /admin/reports/:id
-//
-// ✓ Discovered and type-checked on save via @taserjs/plugin / taser generate
-//    → src/.taserjs/routes.gen.ts (app + AppManifest)`,
-    takeaway:
-      "File paths reflect your actual API endpoints. Middlewares scope cleanly to their folder; the plugin writes routes.gen.ts for the runnable app and typed client.",
-  },
-  {
-    id: "returns",
-    label: "Response Safety",
-    icon: ShieldCheck,
-    problemTitle: "Silent Response Drift",
-    problemBadge: "Unchecked res.json()",
-    problemFilename: "controllers/report.ts",
-    problemCode: `app.get("/admin/reports", async (req, res) => {
-  const reports = await db.reports.findMany();
-
-  // ⚠️ Nobody knows what shape this must match.
-  // If the database schema or helper return changes,
-  // response drifts silently and breaks production clients!
-  res.json({ data: reports });
+// A later route can mount the guard where it does not belong,
+// or forget it entirely. It still compiles:
+publicRouter.get("/health", requireActiveUser, (c) => {
+  return c.json({ tier: c.get("user").tier });
+  // compiles — throws at runtime when nothing set "user"
 });`,
-    solutionTitle: "Compiler-Enforced Contracts",
-    solutionBadge: "Build-Time Return Check",
-    solutionFilename: "routes/admin/reports.get.ts",
-    solutionCode: `export default t.get("/admin/reports")
-  .returns({
-    200: z.object({
-      reports: z.array(ReportSchema),
-      total: z.number(),
-    }),
-    404: z.object({ error: z.string() }),
-  })
-  .handler(async ({ ctx }) => {
-    const data = await getReports();
-    // ✓ Type-checked: Compiler errors if return shape doesn't match!
-    return json({ reports: data.items, total: data.count });
-  });`,
+    solutionTitle: "Taser.js (Branch-Bound Guards)",
+    solutionBadge: "Enforced by tsc",
+    solutionFilename: "middleware/plan.ts",
+    solutionCode: `// Bound to /admin/* — a generated LayoutTree key.
+export const requirePaidPlan = middleware("/admin/*", async ({ state }, next) => {
+  if (state.user.tier === "free") return forbidden({ message: "Paid plan required" });
+  return next({ planChecked: true });
+});
+
+// ✅ Inside the branch: compiles.
+t.post("/admin/reports").use(requirePaidPlan).handler(...);
+
+// ❌ Outside it: the mount is a type error, not a runtime crash.
+t.get("/public/health").use(requirePaidPlan).handler(...);`,
     takeaway:
-      "Taser.js catches response schema breakages at compile time before your code ever deploys to staging or production.",
+      "A branch-bound guard cannot be mounted outside its branch. Mounting it is a compile error, so an unguarded route never ships.",
   },
   {
     id: "client",
-    label: "Client SDK",
+    label: "Response & Client Sync",
     icon: Waypoints,
-    problemTitle: "Blind Handwritten Fetch",
-    problemBadge: "Untyped Guesswork",
+    problemTitle: "Handwritten Fetch / OpenAPI Codegen",
+    problemBadge: "Schema & Client Drift",
     problemFilename: "frontend/api.ts",
-    problemCode: `// Frontend client writes untyped fetch & guesses schema
-const res = await fetch("/api/admin/reports?limit=10", {
+    problemCode: `// Option A: hand-written fetch — the URL and shape are guesses.
+const res = await fetch("/api/admin/reports", {
   method: "POST",
-  body: JSON.stringify({ format: "pdf" }),
+  body: JSON.stringify({ title: "Q4" }),
 });
+const data = await res.json(); // any — drifts silently from the server
 
-const data = await res.json();
-// ⚠️ 'data' is any. No autocomplete, no URL check,
-// no query param validation, and no refactor safety!`,
-    solutionTitle: "End-to-End Typed Client",
-    solutionBadge: "Type-Inferred SDK",
+// Option B: keep an OpenAPI document in sync and run codegen
+// after every route change, or the client falls behind.`,
+    solutionTitle: "Taser.js (Manifest RPC)",
+    solutionBadge: "Zero-Codegen Inference",
     solutionFilename: "src/client.ts",
     solutionCode: `import { createClient } from "@taserjs/client";
 import type { AppManifest } from "./.taserjs/routes.gen.js";
 
-const api = createClient<AppManifest>({ baseUrl: "https://api.example.com" });
+const api = createClient<AppManifest>({ baseUrl: "http://localhost:3000" });
 
-// ✓ Full autocomplete for routes, query, params, and response:
-const res = await api.admin.reports.$get({
-  query: { limit: 10 },
+// Path, body, and response are all inferred from the route file.
+const res = await api.admin.reports.$post({
+  body: { title: "Q4 Metrics" },
+});
+const data = await res.json();
+//    ^? { id: string; createdBy: string; title: string }`,
+    takeaway:
+      "The generated manifest types the client directly, so there is no OpenAPI document to maintain and no codegen step to forget.",
+  },
+  {
+    id: "migration",
+    label: "Incremental Adoption",
+    icon: Plug,
+    problemTitle: "All-or-Nothing Rewrites",
+    problemBadge: "High Migration Risk",
+    problemFilename: "legacy-server.ts",
+    problemCode: `// Traditional framework switches force a big-bang rewrite:
+// - Port 80 existing Express/Fastify routes at once
+// - Re-implement auth, rate-limiting, and legacy webhooks
+// - Freeze feature work for weeks while migrating
+
+// Result: Teams stay stuck on untyped legacy routers.`,
+    solutionTitle: "Taser.js (Host Pass-Through)",
+    solutionBadge: "Adopt Route by Route",
+    solutionFilename: "src/server.node.ts",
+    solutionCode: `// src/server.node.ts — your existing Express app stays untouched
+import express from "express";
+
+const app = express();
+app.use(express.json());
+
+app.get("/legacy/health", (_req, res) => {
+  res.json({ host: "express" });
 });
 
-if (res.ok) {
-  const data = await res.json();
-  // ✓ data.reports is 100% typed with zero manual casting!
-}`,
+export default app; // The plugin auto-detects this file.
+
+// New src/routes/*.ts endpoints run through Taser.js first;
+// anything unmatched falls through to this Express app.
+// src/routes/users/$id.get.ts  ->  GET /users/:id  (Taser.js)
+// GET /legacy/health           ->  Express         (pass-through)`,
     takeaway:
-      "Import AppManifest from routes.gen.ts and call your backend with a typed client proxy that guarantees 1:1 parity with your server.",
+      "Because Taser.js compiles to standard Hono / Web Fetch, you can mount it in front of Express, Fastify, Hono, or Elysia and migrate one route at a time.",
   },
 ];
 
@@ -192,13 +181,13 @@ export function ProblemSolutionTabs() {
       <div className="mx-auto max-w-(--fd-layout-width) px-6 py-16 md:py-24">
         <SectionHeader
           align="center"
-          eyebrow="The Problem & Solution"
+          eyebrow="Why Developers Switch"
           title={
             <>
-              Why traditional Node.js routing <SectionAccent>breaks at scale</SectionAccent>
+              Stop fighting <SectionAccent>router drift at scale</SectionAccent>
             </>
           }
-          description="Traditional routers force trade-offs between clean folder structures and real type safety. Taser.js eliminates the type assertion trap and guarantees runtime correctness from middleware to client."
+          description="Traditional Node.js routers force trade-offs between clean folders, real type safety, and migration speed. Taser.js eliminates the compromises."
         />
 
         {/* Tab Switcher */}
@@ -234,7 +223,7 @@ export function ProblemSolutionTabs() {
         <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Traditional API Card (The Problem) */}
           <WindowFrame
-            title="Traditional API (Express / Fastify)"
+            title={activeTab.problemTitle}
             tone="rose"
             badge={
               <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-rose-600 dark:text-rose-400">
@@ -258,7 +247,7 @@ export function ProblemSolutionTabs() {
 
           {/* Taser Card (The Solution) */}
           <WindowFrame
-            title="Taser.js Router"
+            title={activeTab.solutionTitle}
             tone="emerald"
             badge={
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">

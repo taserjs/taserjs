@@ -70,14 +70,14 @@ export function createPageMetadata(opts: {
 }
 
 export const homeMetadata = createPageMetadata({
-  title: "Taser.js: Type-Safe File-Based Routing for REST APIs",
+  title: "Taser.js: Type-Safe File-Based REST APIs Compiled to Hono",
   description:
-    "File-based routing for TypeScript REST APIs. Compose scoped directory middleware with full type inference, enforce compile-time return contracts, and eliminate type assertions forever.",
+    "Type-safe, file-based REST APIs compiled to standard Hono. Cascading layout state, branch-scoped middleware enforced by tsc, and zero-codegen client RPC.",
   openGraphDescription:
-    "Define schemas once. Let types cascade through directory middleware, handlers, compile-time return checks, and your typed client with zero type casting.",
+    "Type-safe, file-based REST APIs compiled to standard Hono. Cascading layout state, branch-scoped middleware enforced by tsc, and zero-codegen client RPC.",
   path: "/",
   image: "/og/pages/home/image.webp",
-  imageAlt: "Taser.js: Type-Safe File-Based Routing for REST APIs",
+  imageAlt: "Taser.js: Type-Safe File-Based REST APIs Compiled to Hono",
 });
 
 export const docsOpenGraphDescriptions: Record<string, string> = {

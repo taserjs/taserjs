@@ -1,13 +1,72 @@
-import { FileCode, FileText, Globe, Sparkles } from "lucide-react";
+import { BookOpen, FileCode, FileText, Globe, Package } from "lucide-react";
 import Link from "next/link";
 
 import { DiscordIcon } from "@/components/icons/discord-icon";
 import { GithubIcon } from "@/components/icons/github-icon";
 import { XIcon } from "@/components/icons/x-icon";
 import { Logo } from "@/components/logo";
-import { gitConfig } from "@/lib/shared";
+import { gitConfig, playgroundUrl } from "@/lib/shared";
 
 import { SectionSeparator } from "./section-separator";
+
+const repoUrl = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
+
+const COLUMNS = [
+  {
+    title: "Docs",
+    links: [
+      { label: "Introduction", href: "/docs" },
+      { label: "Quickstart", href: "/docs/tutorials/quickstart" },
+      { label: "Build a Protected API", href: "/docs/tutorials/build-a-protected-api" },
+      { label: "Routing", href: "/docs/guides/getting-started/routing" },
+      { label: "Layouts", href: "/docs/guides/pipeline/layouts" },
+      { label: "Middleware", href: "/docs/guides/pipeline/middlewares" },
+    ],
+  },
+  {
+    title: "Reference",
+    links: [
+      { label: "File Conventions", href: "/docs/reference/file-conventions" },
+      { label: "@taserjs/router", href: "/docs/reference/router-api" },
+      { label: "@taserjs/client", href: "/docs/reference/client-api" },
+      { label: "@taserjs/plugin", href: "/docs/reference/plugin" },
+      { label: "Config", href: "/docs/reference/config" },
+      { label: "Troubleshooting", href: "/docs/reference/troubleshooting" },
+    ],
+  },
+  {
+    title: "Ecosystem",
+    links: [
+      { label: "Typed Client", href: "/docs/guides/client/typed-client" },
+      { label: "Host Pass-Through", href: "/docs/ecosystem/host-passthrough-migration" },
+      { label: "Next.js", href: "/docs/ecosystem/frameworks/nextjs" },
+      { label: "TanStack Start", href: "/docs/ecosystem/frameworks/tanstack-start" },
+      { label: "Deployment", href: "/docs/guides/deployment-and-testing/deployment" },
+      { label: "Testing", href: "/docs/guides/deployment-and-testing/testing" },
+    ],
+  },
+];
+
+/** Machine-readable endpoints and outbound links. Icons here carry real meaning; elsewhere they do not. */
+const RESOURCES = [
+  { label: "Playground", href: playgroundUrl, icon: BookOpen, external: true },
+  {
+    label: "Agent skill",
+    href: "https://github.com/taserjs/taserjs/tree/main/skills",
+    icon: Package,
+    external: true,
+  },
+  { label: "llms.txt", href: "/llms.txt", icon: FileText, external: true },
+  { label: "llms-full.txt", href: "/llms-full.txt", icon: FileCode, external: true },
+  { label: "Sitemap", href: "/sitemap.xml", icon: Globe, external: true },
+  { label: "Source", href: repoUrl, icon: GithubIcon, external: true },
+];
+
+const SOCIALS = [
+  { label: "GitHub", href: repoUrl, Icon: GithubIcon },
+  { label: "Discord", href: "https://discord.gg/Q3AQUBKqt", Icon: DiscordIcon },
+  { label: "X (Twitter)", href: "https://x.com/taserjs", Icon: XIcon },
+];
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
@@ -16,223 +75,106 @@ export function Footer() {
     <footer className="relative border-t border-fd-border bg-fd-card/30 backdrop-blur-sm">
       <SectionSeparator />
       <div className="mx-auto max-w-(--fd-layout-width) px-6 py-12 md:py-16">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 md:grid-cols-4 lg:gap-12">
-          {/* Brand Info */}
-          <div className="space-y-4 sm:col-span-2 md:col-span-1">
+        <div className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:grid-cols-12 lg:gap-10">
+          {/* Brand */}
+          <div className="col-span-2 space-y-4 sm:col-span-3 lg:col-span-4 lg:pr-8">
             <Link href="/" className="inline-flex items-center gap-2">
               <Logo className="h-6" />
             </Link>
-            <p className="text-xs leading-relaxed text-fd-muted-foreground">
-              Deterministic, type-safe REST API framework for TypeScript. File-based routing,
-              cascading layouts, and zero-drift client RPC.
+            <p className="max-w-xs text-xs leading-relaxed text-fd-muted-foreground">
+              File-based, type-safe REST APIs for TypeScript. Compiles to standard Hono — no runtime
+              to adopt, no OpenAPI step to maintain.
             </p>
-            <div className="flex items-center gap-3 pt-2">
-              <a
-                href={`https://github.com/${gitConfig.user}/${gitConfig.repo}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-fd-muted-foreground transition-colors hover:text-fd-foreground"
-                aria-label="GitHub"
-              >
-                <GithubIcon className="size-4" />
-              </a>
-              <a
-                href="https://discord.gg/Q3AQUBKqt"
-                target="_blank"
-                rel="noreferrer"
-                className="text-fd-muted-foreground transition-colors hover:text-fd-foreground"
-                aria-label="Discord"
-              >
-                <DiscordIcon className="size-4" />
-              </a>
-              <a
-                href="https://x.com/taserjs"
-                target="_blank"
-                rel="noreferrer"
-                className="text-fd-muted-foreground transition-colors hover:text-fd-foreground"
-                aria-label="X (Twitter)"
-              >
-                <XIcon className="size-4" />
-              </a>
+            <div className="flex items-center gap-3 pt-1">
+              {SOCIALS.map(({ label, href, Icon }) => (
+                <a
+                  key={label}
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={label}
+                  className="text-fd-muted-foreground transition-colors hover:text-fd-foreground"
+                >
+                  <Icon className="size-4" />
+                </a>
+              ))}
             </div>
           </div>
 
-          {/* Documentation Links */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold tracking-wider text-fd-foreground uppercase">
-              Documentation
-            </h4>
-            <ul className="space-y-2 text-xs text-fd-muted-foreground">
-              <li>
-                <Link
-                  href="/docs/tutorials/quickstart"
-                  className="transition-colors hover:text-fd-foreground"
-                >
-                  Quickstart Guide
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/docs/tutorials/build-a-protected-api"
-                  className="transition-colors hover:text-fd-foreground"
-                >
-                  Defining Routes
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/docs/reference/file-conventions"
-                  className="transition-colors hover:text-fd-foreground"
-                >
-                  File Conventions
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/docs/guides/pipeline/layouts"
-                  className="transition-colors hover:text-fd-foreground"
-                >
-                  Middleware & Layouts
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/docs/ecosystem/host-passthrough-migration"
-                  className="transition-colors hover:text-fd-foreground"
-                >
-                  Migration Guide
-                </Link>
-              </li>
-            </ul>
-          </div>
+          {COLUMNS.map((column) => (
+            <nav key={column.title} aria-label={column.title} className="space-y-3 lg:col-span-2">
+              <h4 className="text-[11px] font-semibold tracking-wider text-fd-foreground uppercase">
+                {column.title}
+              </h4>
+              <ul className="space-y-2 text-xs text-fd-muted-foreground">
+                {column.links.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href} className="transition-colors hover:text-fd-foreground">
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
 
-          {/* AI & Developer Tools */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold tracking-wider text-fd-foreground uppercase">
-              AI & Automation
+          {/* Resources */}
+          <nav aria-label="Resources" className="col-span-2 space-y-3 sm:col-span-3 lg:col-span-2">
+            <h4 className="text-[11px] font-semibold tracking-wider text-fd-foreground uppercase">
+              Resources
             </h4>
-            <ul className="space-y-2 text-xs text-fd-muted-foreground">
-              <li>
-                <Link
-                  href="/#skills"
-                  className="inline-flex items-center gap-1.5 transition-colors hover:text-fd-foreground"
-                >
-                  <Sparkles className="size-3 text-orange-500" />
-                  <span>Agent Skill</span>
-                </Link>
-              </li>
-              <li>
-                <a
-                  href="/llms.txt"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 transition-colors hover:text-fd-foreground"
-                >
-                  <FileText className="size-3 text-sky-500" />
-                  <span>llms.txt</span>
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/llms-full.txt"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 transition-colors hover:text-fd-foreground"
-                >
-                  <FileCode className="size-3 text-emerald-500" />
-                  <span>llms-full.txt</span>
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/sitemap.xml"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 transition-colors hover:text-fd-foreground"
-                >
-                  <Globe className="size-3 text-violet-500" />
-                  <span>Sitemap</span>
-                </a>
-              </li>
+            <ul className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs text-fd-muted-foreground sm:grid-cols-3 lg:grid-cols-1">
+              {RESOURCES.map(({ label, href, icon: Icon, external }) => (
+                <li key={label}>
+                  <a
+                    href={href}
+                    {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
+                    className="inline-flex items-center gap-1.5 transition-colors hover:text-fd-foreground"
+                  >
+                    <Icon className="size-3 shrink-0 opacity-60" aria-hidden />
+                    <span>{label}</span>
+                  </a>
+                </li>
+              ))}
             </ul>
-          </div>
-
-          {/* Ecosystem Links */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold tracking-wider text-fd-foreground uppercase">
-              Ecosystem
-            </h4>
-            <ul className="space-y-2 text-xs text-fd-muted-foreground">
-              <li>
-                <Link href="/docs/guides/client/typed-client" className="transition-colors hover:text-fd-foreground">
-                  Client RPC SDK
-                </Link>
-              </li>
-              <li>
-                <Link href="/docs/reference/config" className="transition-colors hover:text-fd-foreground">
-                  Router CLI
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/docs/reference/plugin"
-                  className="transition-colors hover:text-fd-foreground"
-                >
-                  Vite Plugin
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/docs/ecosystem/frameworks/nextjs"
-                  className="transition-colors hover:text-fd-foreground"
-                >
-                  Next.js App Router
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/docs/guides/pipeline/validation"
-                  className="transition-colors hover:text-fd-foreground"
-                >
-                  Standard Schema
-                </Link>
-              </li>
-            </ul>
-          </div>
+          </nav>
         </div>
 
-        {/* Bottom Bar */}
-        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-fd-border/60 pt-8 sm:flex-row">
-          <p className="text-xs text-fd-muted-foreground">
-            © {currentYear} Taser.js. Released under the MIT License.
+        {/* Bottom bar */}
+        <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-fd-border/60 pt-6 sm:flex-row">
+          <p className="text-[11px] text-fd-muted-foreground">
+            © {currentYear} Taser.js · ISC License
           </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-fd-muted-foreground">
+          <div className="flex items-center gap-3 text-[11px] text-fd-muted-foreground">
             <a
-              href="/llms.txt"
+              href={`${repoUrl}/issues`}
               target="_blank"
               rel="noreferrer"
               className="transition-colors hover:text-fd-foreground"
             >
-              llms.txt
+              Issues
             </a>
-            <span className="text-fd-border">•</span>
+            <span className="text-fd-border" aria-hidden>
+              ·
+            </span>
             <a
-              href="/llms-full.txt"
+              href={`${repoUrl}/blob/main/LICENSE`}
               target="_blank"
               rel="noreferrer"
               className="transition-colors hover:text-fd-foreground"
             >
-              llms-full.txt
+              License
             </a>
-            <span className="text-fd-border">•</span>
+            <span className="text-fd-border" aria-hidden>
+              ·
+            </span>
             <a
-              href="/sitemap.xml"
+              href="https://github.com/sponsors/tzsk"
               target="_blank"
               rel="noreferrer"
               className="transition-colors hover:text-fd-foreground"
             >
-              sitemap.xml
+              Sponsor
             </a>
           </div>
         </div>

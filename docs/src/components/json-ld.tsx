@@ -100,7 +100,7 @@ export function SoftwareApplicationJsonLd() {
     description:
       "Type-safe file-based routing for REST APIs. Cascading middleware context, Standard Schema validation, compile-time return contracts, and zero-drift client generation.",
     softwareVersion: "0.0.14",
-    license: "https://opensource.org/licenses/MIT",
+    license: "https://opensource.org/license/isc-license-txt",
     url: siteConfig.url,
     author: authorPerson,
     publisher: publisherOrg,

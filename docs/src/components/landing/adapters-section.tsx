@@ -1,9 +1,6 @@
 import {
   Box,
   Braces,
-  Cloud,
-  Cpu,
-  Globe,
   Hexagon,
   Layers,
   MoreHorizontal,
@@ -69,8 +66,8 @@ const integrations: {
     href: "/docs/ecosystem/frameworks/react-router",
   },
   {
-    name: "Nitro Module",
-    description: "Universal server engine for edge, serverless, and cloud.",
+    name: "Nitro & Deployment Presets",
+    description: "Cloudflare Workers, Vercel, Node, Docker, Bun, and AWS Lambda from one build.",
     icon: <Workflow />,
     iconTone: "indigo",
     href: "/docs/guides/deployment-and-testing/deployment",
@@ -83,32 +80,11 @@ const integrations: {
     href: "/docs/tutorials/quickstart",
   },
   {
-    name: "Web Standard Hosts",
-    description: "Pass-through for Hono, Elysia, HatTip, and Web Fetch.",
-    icon: <Globe />,
-    iconTone: "emerald",
-    href: "/docs/ecosystem/host-passthrough-migration",
-  },
-  {
-    name: "Express",
-    description: "Layer file routing onto existing Express servers.",
+    name: "Existing Server Pass-Through",
+    description: "Keep Express, Fastify, Hono, or Elysia running behind new file routes.",
     icon: <Server />,
     iconTone: "sky",
     href: "/docs/ecosystem/host-passthrough-migration",
-  },
-  {
-    name: "Fastify",
-    description: "Coexist with Fastify plugins and lifecycle hooks.",
-    icon: <Cpu />,
-    iconTone: "cyan",
-    href: "/docs/ecosystem/host-passthrough-migration",
-  },
-  {
-    name: "Deployment Presets",
-    description: "Cloudflare Workers, Vercel, Node, Docker, Bun, and AWS Lambda.",
-    icon: <Cloud />,
-    iconTone: "rose",
-    href: "/docs/guides/deployment-and-testing/deployment",
   },
 ];
 

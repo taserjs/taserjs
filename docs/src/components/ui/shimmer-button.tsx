@@ -29,7 +29,7 @@ export function ShimmerButton({ children, className, ...props }: ShimmerButtonPr
         className="landing-shimmer-beam pointer-events-none absolute top-1/2 left-1/2 aspect-square w-[260%]"
       />
       {/* Inner button surface */}
-      <span className="relative inline-flex items-center gap-2 overflow-hidden rounded-[calc(0.75rem-1.5px)] bg-fd-background/95 px-5 py-[11px] text-sm font-medium text-fd-foreground backdrop-blur-sm transition-colors duration-300 group-hover:bg-fd-background dark:bg-neutral-950/95 dark:group-hover:bg-neutral-950">
+      <span className="relative inline-flex items-center gap-2 overflow-hidden rounded-[calc(0.75rem-1.5px)] bg-violet-50/95 px-5 py-[11px] text-sm font-medium text-violet-950 backdrop-blur-sm transition-colors duration-300 group-hover:bg-violet-100 dark:bg-violet-950/90 dark:text-violet-50 dark:group-hover:bg-violet-900/90">
         <span
           aria-hidden
           className="landing-shimmer-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2 opacity-50"

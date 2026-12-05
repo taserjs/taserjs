@@ -41,7 +41,7 @@
 
 <br />
 
-## See It in 15 Seconds
+## Quick View
 
 Most TypeScript backends drift over time: `Variables` generics get duplicated, `req.user as User` casts creep in, and auth middleware ends up mounted on the wrong URL branch.
 

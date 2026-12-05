@@ -5,48 +5,54 @@ export type HeroCodeTab = {
 };
 
 export const heroCodeTabs: HeroCodeTab[] = [
-  { id: "app", label: "App", filename: "taser.ts" },
-  { id: "auth", label: "Auth", filename: "routes/dashboard.ts" },
-  { id: "route", label: "Route", filename: "routes/dashboard/index.get.ts" },
+  { id: "layout", label: "Layout", filename: "routes/admin.ts" },
+  { id: "guard", label: "Guard", filename: "middleware/active.ts" },
+  { id: "route", label: "Route", filename: "routes/admin/reports.post.ts" },
+  { id: "client", label: "Client", filename: "client.ts" },
 ];
 
 /** Human-readable per-tab sources for Shiki. */
 export const heroTabSources: Record<string, string> = {
-  app: `import { defineTaser, createContext } from '@taserjs/router'
-import { notFound } from '@taserjs/router/reply'
+  layout: `import { t } from '@taserjs/router'
+import { unauthorized } from '@taserjs/router/reply'
 
-export const context = createContext({
-  boot: () => ({ logger: pino, db: ... }),
-  request: (req) => ({ 
-    requestId: req.headers.get('x-request-id') || crypto.randomUUID() 
-  }),
+export default t.layout('/admin/*').use(async ({ ctx, req }, next) => {
+  const user = await ctx.db.verifyUser(req.headers.get('authorization'))
+  if (!user) return unauthorized({ message: 'Sign in required' })
+
+  return next({ user }) // Cascades into every route under /admin/*
+})`,
+  guard: `import { middleware } from '@taserjs/router'
+import { forbidden } from '@taserjs/router/reply'
+
+// Branch-bound: the ID is a generated LayoutTree key, including the /* suffix.
+// tsc rejects this if mounted outside /admin/*.
+export const requireActive = middleware('/admin/*', async ({ state }, next) => {
+  if (!state.user.isActive) return forbidden({ message: 'Suspended' })
+
+  return next({ tier: state.user.tier })
+})`,
+  route: `import { t } from '@taserjs/router'
+import { created } from '@taserjs/router/reply'
+import { z } from 'zod'
+import { requireActive } from '../../middleware/active'
+
+export default t
+  .post('/admin/reports')
+  .use(requireActive) // ✅ Allowed under /admin — ❌ tsc error on /public/*
+  .body(z.object({ title: z.string().min(1) }))
+  .handler(({ req, state }) => {
+    // state.user (admin.ts) + state.tier (requireActive) — zero \`as\` casts
+    return created({ id: crypto.randomUUID(), by: state.user.id, title: req.body.title })
+  })`,
+  client: `import { createClient } from '@taserjs/client'
+import type { AppManifest } from './.taserjs/routes.gen.js'
+
+const api = createClient<AppManifest>({ baseUrl: 'http://localhost:3000' })
+
+const res = await api.admin.reports.$post({
+  body: { title: 'Q4 Metrics' },
 })
-
-export default defineTaser({ response: { validate: true }})
-  .context(context)
-  .notFound(() => notFound({ message: 'Not Found' }))`,
-  auth: `import { unauthorized } from '@taserjs/router/reply'
-import { t } from '@taserjs/router'
-
-export default t.layout('/dashboard/*').use(async ({ req }, next) => {
-  const user = await getUserSession(req.headers.get('Authorization'))
-  if (!user) {
-    return unauthorized({ message: 'Sign in required' })
-  }
-
-  return next({ user })
-})`,
-  route: `import { json } from '@taserjs/router/reply'
-import { t } from '@taserjs/router'
-
-export default t.get('/dashboard').handler(async ({ ctx, state }) => {
-  const { user } = state // state -> { user: User }
-  const stats = await ctx.db.getDashboardStats(user.id)
-
-  return json({
-    greeting: \`Welcome back, \${user.name}\`,
-    user,
-    stats,
-  })
-})`,
+const data = await res.json()
+//    ^? { id: string; by: string; title: string }`,
 };

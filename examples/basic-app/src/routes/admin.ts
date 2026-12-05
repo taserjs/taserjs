@@ -1,26 +1,18 @@
 import { t } from "@taserjs/router";
-import { unauthorized } from "@taserjs/router/reply";
+
+import { requireAuth } from "../middleware/auth.js";
+import { withStorage } from "../middleware/storage.js";
 
 /**
- * Cascading auth layout for /admin/*.
+ * Layout for /admin/*.
  *
- * Verifies a bearer token at boot-context level and pushes the user onto `state`, which is what
- * makes `state.user` typed in every child route. Also the branch that branch-scoped middleware is
- * bound to in src/middleware/require-active.ts.
+ * A layout is a file with no verb suffix. It wraps every route beneath it and is the only place
+ * middleware mounts once for a whole subtree. Here it mounts the two shared concerns:
+ *
+ *   1. requireAuth  -> cascades state.user and state.userTier
+ *   2. withStorage  -> provides a `storage` service
+ *
+ * The route below imports neither for its type. Both facets are inferred through the generated
+ * manifest, which is the point the hero diagram makes.
  */
-export default t.layout("/admin/*").use(async ({ req }, next) => {
-  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  const user = USERS.get(token);
-
-  if (!user) {
-    return unauthorized({ message: "Missing or invalid bearer token" });
-  }
-
-  return next({ user });
-});
-
-/** Mirrors the map in the Build a Protected API tutorial. */
-const USERS = new Map([
-  ["token-alice", { id: "usr_1", email: "alice@acme.dev", isActive: true, tier: "pro" as const }],
-  ["token-bob", { id: "usr_2", email: "bob@acme.dev", isActive: false, tier: "free" as const }],
-]);
+export default t.layout("/admin/*").use(requireAuth).use(withStorage);
