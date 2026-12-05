@@ -82,7 +82,12 @@ export default defineTaser()
 
     console.error(`[${req.method} ${req.path}]`, error);
     return internalServerError({
-      message: process.env.NODE_ENV === "production" ? "Internal Server Error" : error.message,
+      message:
+        process.env.NODE_ENV === "production"
+          ? "Internal Server Error"
+          : error instanceof Error
+            ? error.message
+            : String(error),
     });
   })
   .notFound(({ req }) => {
@@ -93,6 +98,9 @@ export default defineTaser()
 <Callout type="info" title="Handler Signature">
   `.onError((error, req) => Response)` receives `TaserRequest` (`method`, `path`, `params`,
   `query`, `headers`, `url`, `raw`), not the full `ctx` facet.
+
+  `error` is typed `unknown`, because anything can be thrown. Narrow it with `instanceof` before
+  reading `.message`; under `strict`, bare `error.message` is a type error.
 </Callout>
 
 ---

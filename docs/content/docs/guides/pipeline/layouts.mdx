@@ -86,14 +86,18 @@ export default t
 
 ## 4. Pathless Layouts (`_segment`)
 
-Prefix a layout file and folder with `_` to group routes under shared middleware **without adding a URL segment**:
+Prefix a segment with `_` to group routes under shared middleware **without adding a URL segment**. The
+layout file declares the branch; every file under a `_`-prefixed folder inherits it, including a folder
+that has no sibling layout file of its own:
 
 ```text
 src/routes/
 ├── _authenticated.ts           # Pathless layout (does not add /_authenticated to URL)
 └── _authenticated/
     ├── profile.get.ts          # Serves GET /profile
-    └── settings.patch.ts       # Serves PATCH /settings
+    ├── settings.patch.ts       # Serves PATCH /settings
+    └── orders/                 # folder only — still inherits /_authenticated/*
+        └── index.get.ts        # Serves GET /orders
 ```
 
 Inside `_authenticated.ts`, pass the pathless layout ID:
@@ -113,18 +117,43 @@ export default t.layout("/_authenticated/*").use(async ({ ctx, req }, next) => {
 
 ## 5. Breaking Out of a Layout (`segment_`)
 
-Append a trailing `_` to a segment in a route filename to **skip that segment's layout** while keeping the same URL path:
+Put a trailing `_` on the segment **whose layout you want to skip**. The segment keeps its URL text and
+nothing changes in the URL; only that segment's layout is dropped — and with it, every layout *below*
+that segment, because those are descendants of the layout being skipped. Ancestors above it still run.
 
-- `src/routes/admin/health_.get.ts` -> serves `GET /admin/health`, **bypassing** `admin.ts` (still wrapped by root `$.ts`).
-- `src/routes/health_.get.ts` -> serves `GET /health`, **bypassing** root `$.ts` completely (empty layout chain).
+Verified chains (read straight from a generated `routes.gen.ts`):
 
-```ts title="src/routes/admin/health_.get.ts"
+| File | URL | Layouts | Effect |
+| :--- | :--- | :--- | :--- |
+| `admin/reports.post.ts` | `POST /admin/reports` | `["/*", "/admin/*"]` | Normal |
+| `admin_/status.get.ts` | `GET /admin/status` | `["/*"]` | Skips `admin.ts` |
+| `admin_.health.get.ts` | `GET /admin/health` | `["/*"]` | Same chain, spelled flat |
+| `admin/health_.get.ts` | `GET /admin/health` | `["/*", "/admin/*"]` | **No effect** — no `health` layout exists |
+| `health_.get.ts` | `GET /health` | `[]` | Skips the root `$.ts` too |
+| `tasks/$id_.complete.patch.ts` | `PATCH /tasks/:id/complete` | `["/*", "/tasks/*"]` | Skips `tasks/$id.ts`, keeps `tasks.ts` |
+
+```ts title="src/routes/admin_/status.get.ts"
 import { t } from "@taserjs/router";
 import { ok } from "@taserjs/router/reply";
 
-// Public health check under /admin/health without admin auth
-export default t.get("/admin/health").handler(() => ok({ status: "ok" }));
+// Public probe under /admin/* without an admin token
+export default t.get("/admin/status").handler(() => ok({ status: "ok" }));
 ```
+
+<Callout type="warn" title="The underscore must name a segment that actually has a layout">
+  The rule is "drop the layout registered at `segment/`", so it only does something when that layout
+  exists:
+
+  - `admin/health_.get.ts` targets a `health` layout. There is none, so the route still runs under
+    `/admin/*`. This is the most common mistake.
+  - `admin_/status.get.ts` targets the `admin` layout, which exists, so `admin.ts` is skipped.
+  - For the same reason `tasks/$id_.complete.patch.ts` drops `tasks/$id.ts` but keeps `tasks.ts`: the
+    `tasks/` layout above the skipped one is untouched.
+
+  After adding a breakout, run `taser generate` and read that route's `layouts` array in
+  `routes.gen.ts`; it is the compiler's authoritative answer. Breakouts are route-only — a layout file
+  ending in `_` is a generation error, so use a pathless group for parallel chains.
+</Callout>
 
 ---
 

@@ -48,7 +48,8 @@ Taser.js maps files inside `src/routes/` directly to HTTP endpoints and cascadin
 | `$.ts` | `/*` | Root layout (wraps all routes) |
 | `admin.ts` or `admin/$.ts` | `/admin/*` | Branch layout (sibling or nested; pick one) |
 | `_auth.ts` + `_auth/profile.get.ts` | `/profile` | Pathless layout (omits `_auth` from URL) |
-| `admin/health_.get.ts` | `/admin/health` | Breakout route (skips `admin` layout) |
+| `admin_/status.get.ts` | `/admin/status` | Breakout route (skips the `admin` layout) |
+| `admin/health_.get.ts` | `/admin/health` | Inert: no `health` layout to skip, so `admin.ts` still runs |
 | `health_.get.ts` | `/health` | Root breakout (empty layout chain, skips `$.ts`) |
 | `sitemap[.]xml.get.ts` | `/sitemap.xml` | Escaped literal dot `[.]` |
 | `[_]health.get.ts` | `/_health` | Escaped literal underscore `[_]` |
@@ -60,4 +61,6 @@ Taser.js maps files inside `src/routes/` directly to HTTP endpoints and cascadin
 
 1. **Flat vs. Nested:** Dots (`.`) and folders (`/`) are equivalent (`users.$id.get.ts` === `users/$id.get.ts`). Defining both for the same endpoint is a build error.
 2. **Sibling vs. Nested Layout:** `admin.ts` and `admin/$.ts` both represent `/admin/*`. Defining both is a build error.
-3. **Breakout Target:** A trailing underscore (`segment_`) un-nests from `segment`'s layout and its descendants while keeping higher ancestor layouts intact.
+3. **Breakout Target:** The trailing underscore goes on the segment **whose layout you skip**, and that segment keeps its URL text. `admin_/status.get.ts` serves `/admin/status` without the `admin` layout; `tasks/$id_.complete.patch.ts` skips `tasks/$id.ts` but keeps `tasks.ts`. Skipping a layout also skips the layouts below it.
+4. **A breakout needs a layout to skip.** `admin/health_.get.ts` targets a `health` layout; since none exists, the route still runs under `admin.ts`. The underscore must name a segment that actually has a layout — TanStack Router behaves differently here, detaching on the leaf.
+5. **Layouts cannot break out.** A layout file ending in `_` is a generation error; use a pathless group for parallel chains.

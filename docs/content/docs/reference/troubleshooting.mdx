@@ -16,7 +16,7 @@ or an HTTP response. Start by searching this page for the exact text.
 | Message | Cause | Fix |
 | :--- | :--- | :--- |
 | `Route path mismatch: file resolves to "/x" but exports t.get("/y")` | The literal path string disagrees with the file's location. | Make them identical, or delete the string and re-run `taser generate --watch` to regenerate it. |
-| `Invalid layout file: Layout files cannot have trailing underscores` | You used `segment_` breakout syntax on a layout. Breakouts are route-only. | Retype the file as a route (`admin/health_.get.ts`), or use a pathless group (`_auth.ts`) for parallel chains. |
+| `Invalid layout file: Layout files cannot have trailing underscores` | You used `segment_` breakout syntax on a layout. Breakouts are route-only. | Move the `_` onto the route's path segment (`admin_/health.get.ts`), or use a pathless group (`_auth.ts`) for parallel chains. |
 | `Bracket syntax "[...]" is exclusively reserved for literal character escaping` | You came from another router and wrote `[...slug]`. | Use `$.get.ts` for a catch-all splat, or `$slug.get.ts` for a single dynamic segment. |
 | `Duplicate route: /users defined by both users.get.ts and users/$id.get.ts` | Flat and nested forms of the same endpoint both exist. | Keep one. Dots and folders are equivalent, so defining both is always a collision. |
 | `Sibling layout collision: admin.ts and admin/$.ts both target /admin/*` | Two ways of declaring the same branch layout. | Keep exactly one of them. |

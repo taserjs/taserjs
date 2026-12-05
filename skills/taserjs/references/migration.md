@@ -1,173 +1,120 @@
-# Migration Playbook: Adopting Taser.js
+# Migration Playbook
 
-Read when adopting Taser.js in existing Express, Hono, Fastify, or Next.js codebases, either incrementally via host pass-through or full rewrite.
+Read when adopting Taser.js in an existing Express, Fastify, Hono, or Next.js codebase, incrementally or
+as a full rewrite.
 
-## Migration Strategy: Zero-Downtime Host Pass-Through
-
-Taser.js supports side-by-side incremental migration. By renaming your existing entry point to `server.node.ts` (Node runtime) or `server.ts` (Fetch runtime), Taser intercepts matching routes and forwards all legacy endpoints to your existing server.
-
-```text
-Incoming Request
-      │
-      ▼
-┌──────────────┐      Matched
-│   Taser.js   ├──────────────────► Execute Taser Route Handler
-└──────┬───────┘
-       │ Unmatched (Fall-through)
-       ▼
-┌──────────────┐
-│  Host Server │──────────────────► Legacy Handler (Express / Fastify / Hono)
-└──────────────┘
-```
+The path is always the same: keep the legacy server, put Taser in front of it, move endpoints one at a
+time, then delete the legacy entry. No big-bang cutover, no downtime.
 
 ---
 
-## Step 1: Set Up Host Pass-Through
+## 1. Host Pass-Through
 
-Rename your existing server entry:
+Rename nothing; instead, export your existing app as the default export from the host entry the plugin
+looks for:
 
-- Express or Fastify: `src/server.node.ts`
-- Hono or Elysia: `src/server.ts`
+| Runtime | File | Hosts |
+| :--- | :--- | :--- |
+| Node HTTP | `src/server.node.ts` | Express, Fastify |
+| Web Fetch | `src/server.ts` | Hono, Elysia, plain `fetch` |
 
-Ensure the host file exports the app instance as `default`:
+```text
+Request ──► Taser routes ── match ──► Taser handler
+                  │
+                  └── no match ──► Host app ──► legacy handler / host 404
+```
 
-```ts
-// src/server.node.ts (Express)
+```ts title="src/server.node.ts (Express)"
 import express from "express";
 
 const app = express();
 app.use(express.json());
 
-// Existing routes stay here during migration
-app.get("/legacy/users", (req, res) => {
-  res.json({ legacy: true });
-});
+app.get("/legacy/users", (_req, res) => res.json({ legacy: true }));
 
 export default app;
 ```
 
+```ts title="src/server.node.ts (Fastify)"
+import Fastify from "fastify";
+
+const app = Fastify();
+app.get("/legacy/users", async () => ({ legacy: true }));
+
+await app.ready();
+
+export default app.routing;
+```
+
+Taser's plugin resolves the host's request listener itself (a function, or an object exposing `routing`
+as Fastify does). Export the app; do not wrap it.
+
+Scaffold this directly with `pnpm create taserjs@latest my-app --host express -y`
+(`express | fastify | hono | elysia`).
+
 ---
 
-## Step 2: Handler Conversion Table
+## 2. Keep Both Running
 
-| Concept              | Express                    | Hono                       | Fastify                        | Taser.js                                                 |
-| :------------------- | :------------------------- | :------------------------- | :----------------------------- | :------------------------------------------------------- |
-| **Route Definition** | `app.get("/users/:id", h)` | `app.get("/users/:id", h)` | `fastify.get("/users/:id", h)` | `src/routes/users/$id.get.ts` with `t.get("/users/:id")` |
-| **Path Params**      | `req.params.id`            | `c.req.param("id")`        | `req.params.id`                | `req.params.id` via `.params(schema)`                    |
-| **Query Params**     | `req.query.page`           | `c.req.query("page")`      | `req.query.page`               | `req.query.page` via `.query(schema)`                    |
-| **Request Body**     | `req.body`                 | `await c.req.json()`       | `req.body`                     | `req.body` via `.body(schema)`                           |
-| **JSON Response**    | `res.json(data)`           | `c.json(data)`             | `reply.send(data)`             | `return json(data)` or `return ok(data)`                 |
-| **Status Codes**     | `res.status(201).json(d)`  | `c.json(d, 201)`           | `reply.code(201).send(d)`      | `return created(data)`                                   |
-| **Error Replies**    | `res.status(404).json(e)`  | `c.json(e, 404)`           | `reply.code(404).send(e)`      | `return notFound(data)`                                  |
+1. Leave every legacy route untouched.
+2. Build all **new** endpoints under `routes/` so they get file-based URLs, schema validation, and client
+   inference from day one.
+3. Move existing endpoints one at a time, URL by URL. Taser wins on any path it defines; the rest falls
+   through, so a half-migrated app is a working app.
+4. Delete the host entry when the last legacy route is gone, and uninstall the legacy framework.
 
 ---
 
-## Step 3: Migration Recipes
+## 3. Concept Mapping
 
-### Express to Taser.js
+| Express / Fastify | Taser.js |
+| :--- | :--- |
+| `app.use("/admin", auth)` | `src/routes/admin.ts` → `t.layout("/admin/*")` |
+| `req.user = user` | `return next({ user })` → `state.user` |
+| `req.params.id` | `.params(schema)` → `req.params.id` |
+| `req.query.page` | `.query(schema)` → `req.query.page` |
+| `req.body` | `.body(schema)` → `req.body` |
+| `res.status(201).json(data)` | `return created(data)` |
+| `res.status(404).json({…})` | `return notFound({…})` |
+| `app.use(errorHandler)` | `defineTaser().onError(...)`, plus layout `try/catch` for validation envelopes |
+| `app.get("/users/:id", h)` | `src/routes/users/$id.get.ts` |
 
-#### Before (Express)
+---
+
+## 4. Recipes
+
+### Express handler → route
 
 ```ts
+// Before
 app.post("/users", async (req, res) => {
   const { email, name } = req.body;
   if (!email) return res.status(400).json({ error: "Email required" });
-
   const user = await db.users.create({ email, name });
   return res.status(201).json(user);
 });
 ```
 
-#### After (Taser.js: `src/routes/users.post.ts`)
-
-```ts
+```ts title="src/routes/users.post.ts"
 import { t } from "@taserjs/router";
 import { created } from "@taserjs/router/reply";
 import { z } from "zod";
 
 export default t
   .post("/users")
-  .body(
-    z.object({
-      email: z.string().email(),
-      name: z.string().min(1),
-    }),
-  )
-  .returns({
-    201: z.object({ id: z.number(), email: z.string(), name: z.string() }),
-  })
-  .handler(async ({ req, ctx }) => {
-    const user = await ctx.db.users.create(req.body);
-    return created(user);
-  });
+  .body(z.object({ email: z.string().email(), name: z.string().min(1) }))
+  .returns({ 201: z.object({ id: z.string(), email: z.string(), name: z.string() }) })
+  .handler(async ({ req, ctx }) => created(await ctx.db.users.create(req.body)));
 ```
 
----
+The hand-written `if (!email) → 400` disappears: the schema rejects it with `422` before the handler
+runs. Do not reproduce manual validation alongside a schema.
 
-### Hono to Taser.js
-
-#### Before (Hono)
-
-```ts
-app.get("/items/:id", async (c) => {
-  const id = c.req.param("id");
-  const item = await getItem(id);
-  if (!item) return c.json({ message: "Not found" }, 404);
-  return c.json(item);
-});
-```
-
-#### After (Taser.js: `src/routes/items/$id.get.ts`)
+### Express middleware → Taser middleware
 
 ```ts
-import { t } from "@taserjs/router";
-import { json, notFound } from "@taserjs/router/reply";
-import { z } from "zod";
-
-export default t
-  .get("/items/:id")
-  .params(z.object({ id: z.string() }))
-  .handler(async ({ req, ctx }) => {
-    const item = await ctx.db.getItem(req.params.id);
-    if (!item) return notFound({ message: "Not found" });
-    return json(item);
-  });
-```
-
----
-
-### Next.js Route Handlers to Taser.js
-
-#### Before (`src/app/api/users/[id]/route.ts`)
-
-```ts
-import { NextResponse } from "next/server";
-
-export async function GET(request: Request, { params }: { params: { id: string } }) {
-  const { id } = params;
-  return NextResponse.json({ id });
-}
-```
-
-#### After (Taser.js: `src/server/routes/users/$id.get.ts`)
-
-```ts
-import { t } from "@taserjs/router";
-import { json } from "@taserjs/router/reply";
-
-export default t.get("/users/:id").handler(({ req }) => {
-  return json({ id: req.params.id });
-});
-```
-
----
-
-## Step 4: Middleware Conversion
-
-### Before (Express Middleware)
-
-```ts
-function authMiddleware(req, res, next) {
+// Before
+function auth(req, res, next) {
   const token = req.headers["authorization"];
   if (!token) return res.status(401).send("Unauthorized");
   req.user = verifyToken(token);
@@ -175,41 +122,74 @@ function authMiddleware(req, res, next) {
 }
 ```
 
-### After (Taser Middleware)
-
-```ts
+```ts title="src/middleware/auth.ts"
 import { middleware } from "@taserjs/router";
 import { unauthorized } from "@taserjs/router/reply";
 
 export const auth = middleware(async ({ req }, next) => {
   const token = req.headers.get("authorization");
   if (!token) return unauthorized({ message: "Unauthorized" });
-
-  const user = verifyToken(token);
-  return next({ user }); // Attached to `state.user` downstream
+  return next({ user: verifyToken(token) });
 });
+```
+
+### Hono handler → route
+
+```ts
+// Before
+app.get("/items/:id", async (c) => {
+  const item = await getItem(c.req.param("id"));
+  return item ? c.json(item) : c.json({ message: "Not found" }, 404);
+});
+```
+
+```ts title="src/routes/items/$id.get.ts"
+import { t } from "@taserjs/router";
+import { notFound, ok } from "@taserjs/router/reply";
+import { z } from "zod";
+
+export default t
+  .get("/items/:id")
+  .params(z.object({ id: z.string() }))
+  .handler(async ({ req, ctx }) => {
+    const item = await ctx.db.getItem(req.params.id);
+    return item ? ok(item) : notFound({ message: "Not found" });
+  });
+```
+
+### Next.js Route Handler → route
+
+```ts
+// Before: src/app/api/users/[id]/route.ts
+export async function GET(_request: Request, { params }: { params: { id: string } }) {
+  return Response.json({ id: params.id });
+}
+```
+
+```ts title="src/server/routes/users/$id.get.ts"
+import { t } from "@taserjs/router";
+import { json } from "@taserjs/router/reply";
+
+export default t.get("/users/:id").handler(({ req }) => json({ id: req.params.id }));
 ```
 
 ---
 
-## Step 5: Final Cleanup
+## 5. Migrating Guards
 
-Once all legacy routes have been migrated to `${serverDir}/routes/`:
+The riskiest translation is auth, because a misplaced guard fails open. After each move:
 
-1. Remove `server.node.ts` or `server.ts`.
-2. Uninstall legacy server dependencies (e.g. `pnpm remove express @types/express`).
-3. Run `npx @taserjs/cli generate` and verify all endpoints are served natively by Taser.js.
+1. `taser generate && tsc --noEmit` — branch-scoped middleware mounted outside its branch is a compile
+   error, which is the whole point.
+2. Diff the protected URL set: hit every migrated path without credentials and expect `401`.
+3. Keep the guard on the layout that owns the prefix, not on each route. Copy-pasting `.use(auth)` onto
+   ten routes is how the eleventh ships unprotected.
 
 ---
 
 ## Verify
 
-1. Run `pnpm dev`.
-2. Verify migrated routes:
-   ```bash
-   curl -i http://localhost:3000/users/123
-   ```
-3. Verify unmigrated legacy routes still respond via host pass-through:
-   ```bash
-   curl -i http://localhost:3000/legacy/users
-   ```
+1. `pnpm dev` serves migrated paths from `routes/` and legacy paths from the host.
+2. `curl -i` each migrated path without credentials returns `401`, with credentials returns `2xx`.
+3. `rg "app\.(get|post|put|patch|delete)\(" src` shows only the shrinking host file.
+4. After the last migration, deleting the host entry leaves every route still answering.

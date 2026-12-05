@@ -1,224 +1,184 @@
 # Framework & Host Integrations
 
-Read when mounting Taser.js inside fullstack frameworks (Next.js, TanStack Start, React Router, Nuxt, SvelteKit, Vite SPA) or host servers (Express, Fastify, Hono, Elysia).
+Read when mounting a Taser API inside a fullstack framework (Next.js, TanStack Start, React Router,
+Nuxt, SvelteKit, Vite SPA) or in front of an existing Express, Fastify, Hono, or Elysia server.
 
-## Overview
+Two shapes, one rule:
 
-Taser.js integrates into fullstack frameworks by exporting a catch-all route handler that delegates requests to the compiled `app` (`routes.gen.ts`). When deployed with host servers, Taser mounts ahead of the host, allowing unmatched requests to fall through.
+- **Inside a fullstack framework**: Taser owns a URL prefix (`basePath("/api")`) and the framework
+  forwards that prefix to `app.fetch(request)`.
+- **In front of an existing server**: Taser answers the routes it knows and forwards everything else to
+  the host, so you can migrate endpoint by endpoint.
+
+`taser()` goes first in the Vite plugin array; the framework's plugin or `nitro()` follows it, so the
+compiled Taser app is what they wrap.
 
 ---
 
-## Fullstack Frameworks
+## 1. Next.js (App Router)
 
-### 1. Next.js (App Router)
-
-Install `@taserjs/plugin` and wrap `next.config.ts`:
-
-```ts
-// next.config.ts
-import { createTaser } from "@taserjs/plugin/next";
+```ts title="next.config.ts"
 import type { NextConfig } from "next";
+import { createTaser } from "@taserjs/plugin/next";
 
-const nextConfig: NextConfig = {
-  // your next config options
-};
+const withTaser = createTaser();
+const nextConfig: NextConfig = {};
 
-export default createTaser()(nextConfig);
+export default withTaser(nextConfig);
 ```
 
-Configure `taserjs.config.ts`:
+```ts title="src/server/taser.ts"
+export default defineTaser().basePath("/api").context(context);
+```
 
-```ts
-import { defineConfig } from "@taserjs/cli";
+```ts title="src/app/api/[[...slug]]/route.ts"
+import { app } from "@/server/.taserjs/routes.gen";
 
-export default defineConfig({
-  serverDir: "src/server",
+const handler = (req: Request) => app.fetch(req);
+
+export const GET = handler;
+export const POST = handler;
+export const PUT = handler;
+export const PATCH = handler;
+export const DELETE = handler;
+export const OPTIONS = handler;
+```
+
+```ts title="src/client.ts"
+import { createClient } from "@taserjs/client";
+
+import type { AppManifest } from "@/server/.taserjs/routes.gen";
+
+export const api = createClient<AppManifest>({ baseUrl: "/api" });
+```
+
+---
+
+## 2. TanStack Start
+
+```ts title="vite.config.ts"
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import { taser } from "@taserjs/plugin/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({ plugins: [taser(), tanstackStart()] });
+```
+
+```tsx title="src/routes/api/$.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+
+import { app } from "../../server/.taserjs/routes.gen.js";
+
+export const Route = createFileRoute("/api/$")({
+  server: {
+    handlers: {
+      ANY: ({ request }) => app.fetch(request),
+    },
+  },
 });
 ```
 
-Mount the catch-all Route Handler in Next.js:
+`ANY` forwards every verb, including `PATCH` and `DELETE`, which a `GET`-only handler silently drops.
 
-```ts
-// src/app/api/[[...slug]]/route.ts
-import { app } from "@/server/.taserjs/routes.gen";
+---
 
-const handle = (request: Request) => app.fetch(request);
+## 3. React Router (framework mode)
+
+```ts title="vite.config.ts"
+import { reactRouter } from "@react-router/dev/vite";
+import { taser } from "@taserjs/plugin/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({ plugins: [taser(), reactRouter()] });
+```
+
+```ts title="app/routes/api.ts"
+import type { Route } from "./+types/api";
+
+import { app } from "../server/.taserjs/routes.gen.js";
+
+export const loader = ({ request }: Route.LoaderArgs) => app.fetch(request);
+export const action = ({ request }: Route.ActionArgs) => app.fetch(request);
+```
+
+```ts title="app/routes.ts"
+import { type RouteConfig, route } from "@react-router/dev/routes";
+
+export default [route("api/*", "routes/api.ts")] satisfies RouteConfig;
+```
+
+`loader` covers `GET`, `action` covers the mutating verbs.
+
+---
+
+## 4. Nuxt
+
+Nuxt owns `server/` and `app/`, so Taser lives under `api/`:
+
+```ts title="taserjs.config.ts"
+import { defineConfig } from "@taserjs/cli";
+
+export default defineConfig({ serverDir: "api" });
+```
+
+```ts title="nuxt.config.ts"
+import { taser } from "@taserjs/plugin/vite";
+
+export default defineNuxtConfig({
+  vite: { plugins: [taser({ cwd: process.cwd() })] },
+});
+```
+
+```ts title="server/api/[...slug].ts"
+import { fromWebHandler } from "h3";
+
+import { app } from "../../api/.taserjs/routes.gen";
+
+export default fromWebHandler((request) => app.fetch(request));
+```
+
+```ts title="server/api/index.ts"
+export { default } from "./[...slug]";
+```
+
+The second file is required: a splat route does not match bare `/api`.
+
+---
+
+## 5. SvelteKit
+
+```ts title="vite.config.ts"
+import { sveltekit } from "@sveltejs/kit/vite";
+import { taser } from "@taserjs/plugin/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({ plugins: [taser(), sveltekit()] });
+```
+
+```ts title="src/routes/api/[...path]/+server.ts"
+import type { RequestHandler } from "./$types";
+
+import { app } from "../../../server/.taserjs/routes.gen";
+
+const handle: RequestHandler = ({ request }) => app.fetch(request);
 
 export const GET = handle;
 export const POST = handle;
 export const PUT = handle;
 export const PATCH = handle;
 export const DELETE = handle;
-export const OPTIONS = handle;
-export const HEAD = handle;
 ```
 
 ---
 
-### 2. TanStack Start
+## 6. Vite SPA
 
-Taser.js automatically detects TanStack Start in `vite.config.ts` (`plugins: [taser()]`):
+The API and the SPA share one dev server; Taser must register as a handler rather than own the pipeline:
 
-```ts
-import { tanstackStart } from "@tanstack/start/vite";
-import { taser } from "@taserjs/plugin/vite";
-// vite.config.ts
-import { defineConfig } from "vite";
-
-export default defineConfig({
-  plugins: [taser(), tanstackStart()],
-});
-```
-
-Mount the API route in TanStack Start:
-
-```tsx
-// src/routes/api/$.tsx
-// @ts-nocheck
-import { createFileRoute } from "@tanstack/react-router";
-
-import { app } from "../../server/.taserjs/routes.gen";
-
-const handle = ({ request }: { request: Request }) => app.fetch(request);
-
-export const Route = createFileRoute("/api/$")({
-  server: {
-    handlers: {
-      GET: handle,
-      POST: handle,
-      PUT: handle,
-      PATCH: handle,
-      DELETE: handle,
-      OPTIONS: handle,
-      HEAD: handle,
-    },
-  },
-});
-```
-
----
-
-### 3. React Router
-
-Add `taser()` to `vite.config.ts`:
-
-```ts
-import { reactRouter } from "@react-router/dev/vite";
-import { taser } from "@taserjs/plugin/vite";
-// vite.config.ts
-import { defineConfig } from "vite";
-
-export default defineConfig({
-  plugins: [reactRouter(), taser()],
-});
-```
-
-Mount a resource route:
-
-```ts
-// app/routes/api.ts
-import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-
-import { app } from "../server/.taserjs/routes.gen";
-
-const handle = ({ request }: LoaderFunctionArgs | ActionFunctionArgs) => app.fetch(request);
-
-export const loader = handle;
-export const action = handle;
-```
-
-Register the resource route in `app/routes.ts`:
-
-```ts
-// app/routes.ts
-import { type RouteConfig, route } from "@react-router/dev/routes";
-
-export default [
-  // ...other routes
-  route("api/*", "routes/api.ts"),
-] satisfies RouteConfig;
-```
-
----
-
-### 4. Nuxt
-
-Nuxt scans `server/` and `app/`, so Taser.js sets `serverDir: "api"` in `taserjs.config.ts` to prevent collisions:
-
-```ts
-// taserjs.config.ts
-import { defineConfig } from "@taserjs/cli";
-
-export default defineConfig({
-  serverDir: "api",
-});
-```
-
-Add `taser()` in `nuxt.config.ts`:
-
-```ts
-// nuxt.config.ts
-import { taser } from "@taserjs/plugin/vite";
-
-export default defineNuxtConfig({
-  vite: {
-    plugins: [taser()],
-  },
-});
-```
-
-Mount Nitro event handlers in Nuxt:
-
-```ts
-// server/api/[...slug].ts
-import { app } from "../../api/.taserjs/routes.gen";
-
-export default defineEventHandler((event) => app.fetch(toWebRequest(event)));
-```
-
-```ts
-// server/api/index.ts
-export { default } from "./[...slug]";
-```
-
----
-
-### 5. SvelteKit
-
-Add `taser()` to `vite.config.ts`:
-
-```ts
-import { sveltekit } from "@sveltejs/kit/vite";
-import { taser } from "@taserjs/plugin/vite";
-// vite.config.ts
-import { defineConfig } from "vite";
-
-export default defineConfig({
-  plugins: [sveltekit(), taser()],
-});
-```
-
-Mount the fallback handler:
-
-```ts
-import { app } from "../../../server/.taserjs/routes.gen";
-// src/routes/api/[...path]/+server.ts
-import type { RequestHandler } from "./$types";
-
-export const fallback: RequestHandler = ({ request }) => app.fetch(request);
-```
-
----
-
-### 6. Vite SPA (`--framework vite`)
-
-In a Vite Single Page App (React, Vue, Svelte, Solid, Preact), Vite serves client assets while Taser runs alongside Vite's dev server:
-
-```ts
+```ts title="vite.config.ts"
 import { taser } from "@taserjs/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
-// vite.config.ts
 import { defineConfig } from "vite";
 
 export default defineConfig({
@@ -228,90 +188,70 @@ export default defineConfig({
 
 ---
 
-## Host Server Pass-Through
+## 7. Host Pass-Through
 
-When hosting Taser inside an existing backend server, place the host entry file in `${serverDir}`:
+Create one host entry in `serverDir`; the plugin detects it and routes unmatched requests to it:
 
-- `server.node.ts` (or `.js`) for Node runtime hosts (Express, Fastify).
-- `server.ts` (or `.js`) for Fetch runtime hosts (Hono, Elysia).
+| Runtime | Entry file | Hosts |
+| :--- | :--- | :--- |
+| Node HTTP | `src/server.node.ts` | Express, Fastify |
+| Web Fetch | `src/server.ts` | Hono, Elysia, any `fetch` handler |
 
-Taser mounts ahead of the host server. Requests matched by Taser endpoints are answered immediately; unmatched requests fall through to the host.
-
-### Express (`src/server.node.ts`)
-
-```ts
+```ts title="src/server.node.ts (Express)"
 import express from "express";
 
 const app = express();
 app.use(express.json());
-
-// Existing legacy routes
-app.get("/legacy/info", (_req, res) => {
-  res.json({ system: "Express", status: "online" });
-});
+app.get("/legacy/health", (_req, res) => res.json({ host: "express" }));
 
 export default app;
 ```
 
-### Fastify (`src/server.node.ts`)
-
-Fastify requires awaiting `app.ready()` and exporting `app.routing`:
-
-```ts
+```ts title="src/server.node.ts (Fastify)"
 import Fastify from "fastify";
 
 const app = Fastify();
-
-app.get("/legacy/info", async () => ({
-  system: "Fastify",
-  status: "online",
-}));
+app.get("/legacy/health", async () => ({ host: "fastify" }));
 
 await app.ready();
 
-export default app.routing;
+export default app.routing; // Fastify exposes its request listener here
 ```
 
-### Hono (`src/server.ts`)
+Fastify's default export is not a request listener; export `app.routing` (after `await app.ready()`) or
+the plugin cannot mount it.
 
-```ts
+```ts title="src/server.ts (Hono)"
 import { Hono } from "hono";
 
-const app = new Hono();
-
-app.get("/legacy/info", (c) =>
-  c.json({
-    system: "Hono",
-    status: "online",
-  }),
-);
-
-export default app;
+export default new Hono().get("/legacy/health", (c) => c.json({ host: "hono" }));
 ```
 
-### Elysia (`src/server.ts`)
+Migration order that keeps production stable: add the host entry, move new endpoints into `routes/`
+first, translate `app.use("/admin", auth)` into `src/routes/admin.ts`, then delete the host file when the
+last legacy route is gone. See [migration.md](migration.md).
 
-```ts
-import { Elysia } from "elysia";
+Node hosts (Express, Fastify) cannot run on `cloudflare-module`; use `node-server` or a Fetch-native
+host for edge targets.
 
-const app = new Elysia().get("/legacy/info", () => ({
-  system: "Elysia",
-  status: "online",
-}));
+---
 
-export default app;
-```
+## 8. Client Base URL
+
+The client needs the same prefix the framework mounts:
+
+| Mount | `baseUrl` |
+| :--- | :--- |
+| Standalone server | `"http://localhost:3000"` in dev, or `""` when same-origin |
+| Framework under `/api` | `"/api"` |
+
+Server Components on the same host need an absolute URL, or should call the service layer directly.
 
 ---
 
 ## Verify
 
-1. Run `pnpm dev` to start the development server.
-2. Verify that Taser routes respond:
-   ```bash
-   curl -i http://localhost:3000/api/users
-   ```
-3. For host pass-through, verify that legacy routes respond:
-   ```bash
-   curl -i http://localhost:3000/legacy/info
-   ```
+1. `pnpm dev` and request a Taser route through the framework's prefix: `curl -i localhost:3000/api/health`.
+2. `tsc --noEmit`: the client's `AppManifest` import resolves from the server directory.
+3. A method other than `GET` reaches the API (`curl -X POST`), proving the mount forwards all verbs.
+4. With pass-through enabled, a legacy path still answers from the host app.

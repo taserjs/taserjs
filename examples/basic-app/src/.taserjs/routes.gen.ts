@@ -9,8 +9,8 @@ import layout_4 from "../routes/secure.js";
 import route_0 from "../routes/[.well-known].get.js";
 import route_1 from "../routes/_auth/items/$id/index.get.js";
 import route_2 from "../routes/_auth/items/index.get.js";
-import route_3 from "../routes/_auth/save.post.js";
-import route_4 from "../routes/_auth/token.get.js";
+import route_3 from "../routes/_auth/profiles.post.js";
+import route_4 from "../routes/_auth/sessions/$id.get.js";
 import route_5 from "../routes/admin/reports.post.js";
 import route_6 from "../routes/avatars.post.js";
 import route_7 from "../routes/files.$.get.js";
@@ -56,13 +56,13 @@ export const routeManifest = {
         route: route_2,
       },
     },
-    "/save": {
+    "/profiles": {
       POST: {
         layouts: ["/*", "/_auth/*"],
         route: route_3,
       },
     },
-    "/token": {
+    "/sessions/:id": {
       GET: {
         layouts: ["/*", "/_auth/*"],
         route: route_4,
@@ -121,7 +121,7 @@ export default app;
 export const createApp = (overrideTaser?: typeof taser) =>
   createTaserApp(routeManifest, overrideTaser ?? taser);
 
-export type RoutePath = "/.well-known" | "/items/:id" | "/items" | "/save" | "/token" | "/admin/reports" | "/avatars" | "/files/*" | "/" | "/posts/:category?" | "/secure/ping" | "/users";
+export type RoutePath = "/.well-known" | "/items/:id" | "/items" | "/profiles" | "/sessions/:id" | "/admin/reports" | "/avatars" | "/files/*" | "/" | "/posts/:category?" | "/secure/ping" | "/users";
 
 export type LayoutHierarchy = {
   "/*": readonly [];
@@ -147,12 +147,12 @@ export type RouteByPathMethod = {
       layouts: readonly ["/*", "/_auth/*"];
     };
   };
-  "/save": {
+  "/profiles": {
     POST: {
       layouts: readonly ["/*", "/_auth/*"];
     };
   };
-  "/token": {
+  "/sessions/:id": {
     GET: {
       layouts: readonly ["/*", "/_auth/*"];
     };
