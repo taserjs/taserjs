@@ -1,0 +1,286 @@
+---
+title: Testing
+description: "Test Taser.js routes with Vitest by calling the compiled app in-process with app.request(), swapping boot services with createTaserApp, and asserting on validated input and response contracts."
+icon: FlaskConical
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+Taser.js compiles to a Hono app, so you test it exactly the way [Hono recommends](https://hono.dev/docs/guides/testing): import the generated `app` and call `app.request()` with a path and `RequestInit`. No port, no network, no separate test harness.
+
+That runs the real pipeline — layouts, middleware, validation, and response contracts — rather than a reimplementation of it.
+
+---
+
+## 1. Install Vitest
+
+```bash
+pnpm add -D vitest @vitest/coverage-v8
+```
+
+```json title="package.json"
+{
+  "scripts": {
+    "test": "taser generate && vitest run",
+    "test:watch": "vitest"
+  }
+}
+```
+
+<Callout type="info" title="Generate before typing tests">
+  Importing `routes.gen.ts` from a test is a normal module import, so the file must exist. Running
+  `taser generate` first keeps a clean CI checkout working.
+</Callout>
+
+<Callout type="warn" title="Test files do not belong in routes/">
+  Every non-verb file inside `routesDir` is parsed as a layout, so `src/routes/health.test.ts` fails
+  `taser generate` with *Missing default export in layout file*. Put tests in a sibling `tests/`
+  directory, or prefix the filename with `-` to have the scanner ignore it.
+</Callout>
+
+---
+
+## 2. Your First Test
+
+```ts title="tests/health.test.ts"
+import { describe, expect, it } from "vitest";
+
+import { app } from "../src/.taserjs/routes.gen.js";
+
+describe("GET /health", () => {
+  it("returns 200", async () => {
+    const res = await app.request("/health");
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ status: "ok" });
+  });
+
+  it("returns 404 for an unknown path", async () => {
+    const res = await app.request("/nope");
+    expect(res.status).toBe(404);
+  });
+});
+```
+
+`app.request()` accepts a pathname, an absolute URL, or a whole `Request`. The host is ignored when you pass a path, so `"/health"` and `"http://localhost/health"` are the same request.
+
+<Callout type="warn" title="Include your basePath">
+  If your definition sets `basePath("/api")`, routes are registered under that prefix and
+  `app.request("/health")` returns **404**. Use `app.request("/api/health")`. If you copy tests
+  between projects, this is the usual cause of a surprise 404.
+</Callout>
+
+---
+
+## 3. Sending a Body
+
+`app.request` takes a standard `RequestInit` as its second argument, so headers and bodies work the way they do with `fetch`:
+
+```ts title="tests/reports.test.ts"
+import { describe, expect, it } from "vitest";
+
+import { app } from "../src/.taserjs/routes.gen.js";
+
+const post = (body: unknown, headers: Record<string, string> = {}) =>
+  app.request("/reports", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+
+describe("POST /reports", () => {
+  it("creates a report", async () => {
+    const res = await post({ title: "Q4 Metrics" });
+
+    expect(res.status).toBe(201);
+    await expect(res.json()).resolves.toMatchObject({ title: "Q4 Metrics" });
+  });
+
+  it("rejects a missing title", async () => {
+    const res = await post({});
+    expect(res.status).toBe(422);
+  });
+});
+```
+
+Because you can pass a `Request` instead of a path, a `FormData` body works the same way — hand it to `Request` and let `fetch` set the multipart boundary (the route must declare `.body(schema, "form")`, not `"multipart"`):
+
+```ts
+const form = new FormData();
+form.append("label", "Profile");
+form.append("file", new File(["bytes"], "avatar.png", { type: "image/png" }));
+
+const res = await app.request(
+  new Request("http://localhost/avatars", { method: "POST", body: form }),
+);
+```
+
+---
+
+## 4. Test Validated Input
+
+Validation is the behaviour most worth locking down, because a schema change silently moves the API surface. The built-in 422 envelope is `{ errors: [...] }` — the raw Standard Schema issue list:
+
+```ts title="tests/users-$id.test.ts"
+import { describe, expect, it } from "vitest";
+
+import { app } from "../src/.taserjs/routes.gen.js";
+
+const getUser = (id: string) => app.request(`/users/${id}`);
+
+describe("GET /users/:id", () => {
+  it("rejects a non-UUID param with 422", async () => {
+    const res = await getUser("not-a-uuid");
+
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body).toMatchObject({ errors: [{ path: ["id"] }] });
+  });
+
+  it("returns the user for a valid UUID", async () => {
+    const res = await getUser("2f1c7d3a-0d6e-4a1b-9d3c-8f2b6a5e4c11");
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      id: "2f1c7d3a-0d6e-4a1b-9d3c-8f2b6a5e4c11",
+    });
+  });
+});
+```
+
+Asserting `path: ["id"]` pins the _facet_ that failed, not just the status. If you customise the envelope in a layout, update the assertion to your shape — see [Error Handling](/docs/guides/responses/error-handling).
+
+---
+
+## 5. Test Auth Boundaries
+
+Layout middleware is the security perimeter, so test both sides of it: the rejection _and_ the success path that proves the guard is actually mounted.
+
+```ts title="tests/admin-reports.test.ts"
+import { describe, expect, it } from "vitest";
+
+import { app } from "../src/.taserjs/routes.gen.js";
+
+const postReport = (token?: string) =>
+  app.request("/admin/reports", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ title: "Q4 Metrics" }),
+  });
+
+describe("POST /admin/reports", () => {
+  it("rejects a request with no token", async () => {
+    expect((await postReport()).status).toBe(401);
+  });
+
+  it("rejects a suspended user", async () => {
+    expect((await postReport("token-bob")).status).toBe(403);
+  });
+
+  it("creates a report for an active user", async () => {
+    const res = await postReport("token-alice");
+
+    expect(res.status).toBe(201);
+    await expect(res.json()).resolves.toMatchObject({ title: "Q4 Metrics" });
+  });
+});
+```
+
+A 403 without a 401 case proves little — the guard may be returning 401 for everything. Keep both.
+
+---
+
+## 6. Replace Boot Services
+
+Real routes read `ctx.db`. Rather than mocking modules, build the app with a replacement `TaserDefinition` and reuse the generated `routeManifest` — the routes are the real ones, only boot context differs.
+
+```ts title="tests/orders.test.ts"
+import { createContext, defineTaser } from "@taserjs/router";
+import { createTaserApp } from "@taserjs/runtime";
+import { expect, it, vi } from "vitest";
+
+import { routeManifest } from "../src/.taserjs/routes.gen.js";
+
+const findOrder = vi.fn();
+
+// Same routes, stubbed boot context.
+const app = createTaserApp(
+  routeManifest,
+  defineTaser().context(createContext({ boot: () => ({ db: { findOrder } }) })),
+);
+
+it("returns the order from the injected db", async () => {
+  findOrder.mockResolvedValue({ id: "ord_1", total: 4200 });
+
+  const res = await app.request("/orders/ord_1");
+
+  expect(res.status).toBe(200);
+  await expect(res.json()).resolves.toEqual({ id: "ord_1", total: 4200 });
+  expect(findOrder).toHaveBeenCalledWith("ord_1");
+});
+```
+
+This works because `createTaserApp(manifest, taser)` accepts any definition. Your context module is a plain object, so a test that overrides `boot` covers the same wiring the real app uses.
+
+<Callout type="warn" title="Override at the definition, not with module mocks">
+  Avoid `vi.mock("@taserjs/router")` or mocking your context module. Those leave the real
+  `createContext()` wiring untested and hide mistakes in the boot function itself. If a stub needs
+  many methods, that is a signal the handler is doing too much — extract it per [Helper
+  Extraction](/docs/guides/data-flow/helper-extraction).
+</Callout>
+
+If a service is injected per request rather than at boot, test it through the middleware that provides it — for example by asserting the `Set-Cookie` header that `cookie()` produces — instead of reaching into `ctx`.
+
+---
+
+## 7. Assert Response Contracts
+
+`.returns()` is enforced by `tsc`, so the compile step already guards payload shape. Runtime validation is a separate opt-in check, and the useful thing to test is the _contract itself_:
+
+```ts title="tests/profile.test.ts"
+import { expect, it } from "vitest";
+
+import { app } from "../src/.taserjs/routes.gen.js";
+
+it("profile response matches the declared 200 contract", async () => {
+  const res = await app.request("/profile");
+
+  expect(res.status).toBe(200);
+  const body = await res.json();
+
+  expect(body).toEqual(
+    expect.objectContaining({
+      id: expect.any(String),
+      email: expect.stringContaining("@"),
+    }),
+  );
+});
+```
+
+Keep `response.validate` off in tests unless you are specifically testing validation. It is on by default outside production, so a route with `.returns()` throws `ResponseValidationError` and fails with a 500 when the body drifts — obscuring the assertion you actually wrote. Either set `response: { validate: false }` on the test definition, or assert the contract directly as above.
+
+---
+
+## 8. What to Cover, Per Route
+
+| Layer         | Assert                          | Why                                                |
+| :------------ | :------------------------------ | :------------------------------------------------- |
+| Path & method | `404` for a missing route       | Catches a renamed file that silently moved the URL |
+| Input schemas | `422` for each invalid facet    | Locks the API surface                              |
+| Layout guards | `401`/`403` without credentials | Proves the guard is mounted on the right branch    |
+| Happy path    | `2xx` and a payload assertion   | Proves `state` and `ctx` reach the handler         |
+| Error path    | The `.onError()` output         | Proves unhandled errors don't leak internals       |
+
+Not worth unit-testing inside Taser.js: the routing table (the generated manifest already encodes it), or the 4-way facet splitting (covered by `tsc`).
+
+---
+
+## 9. Related
+
+- [CI Typecheck](/docs/reference/config#4-ci-typecheck) — pair `taser generate && tsc --noEmit` with `vitest run`.
+- [Helper Extraction](/docs/guides/data-flow/helper-extraction) — pure helpers are easier to unit-test than handlers; narrow them with `Pick` on the handler args.
+- [Hono testing guide](https://hono.dev/docs/guides/testing) — upstream reference for `app.request()`.
+- [Build a Protected API](/docs/tutorials/build-a-protected-api) — the tutorial you can copy these tests from.

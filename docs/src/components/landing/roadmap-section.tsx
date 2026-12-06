@@ -1,7 +1,8 @@
-import { FileText, ShieldCheck, Radio, Blocks, Sparkles, CheckCircle2, Clock } from "lucide-react";
+import { ArrowRight, FileText, Layers, MessageSquarePlus, Waypoints } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
+import { gitConfig } from "@/lib/shared";
 
 import { SectionAccent, SectionHeader } from "./section-header";
 import { SectionSeparator } from "./section-separator";
@@ -9,58 +10,48 @@ import { SectionSeparator } from "./section-separator";
 interface RoadmapItem {
   id: string;
   title: string;
-  badge: string;
   status: "in-progress" | "planned";
   icon: ReactNode;
-  iconTone: "orange" | "sky" | "violet" | "emerald";
-  description: string;
-  highlights: string[];
+  iconTone: "orange" | "sky" | "violet";
+  /** What is true today, so nobody is surprised after adopting. */
+  today: string;
+  /** The workaround that works right now. */
+  workaround: string;
 }
 
 const roadmapItems: RoadmapItem[] = [
   {
     id: "openapi",
-    title: "OpenAPI Specification Generation",
-    badge: "In Development",
+    title: "OpenAPI 3.1 export",
     status: "in-progress",
     icon: <FileText className="size-5" />,
     iconTone: "orange",
-    description:
-      "Auto-generate OpenAPI 3.1 YAML and JSON endpoints directly from your file routes, Standard Schema definitions, and return contracts. Zero manual Swagger spec writing.",
-    highlights: ["OpenAPI 3.1 YAML/JSON", "Swagger UI endpoint", "Zero schema duplication"],
+    today:
+      "No CLI command emits an OpenAPI document yet. The typed client needs none, but non-TypeScript consumers do.",
+    workaround:
+      ".returns() already holds the schemas — export them yourself, or generate a spec from AppManifest while this lands.",
   },
   {
-    id: "eslint",
-    title: "ESLint Plugin for Router Rules",
-    badge: "In Development",
-    status: "in-progress",
-    icon: <ShieldCheck className="size-5" />,
-    iconTone: "emerald",
-    description:
-      "Dedicated @taserjs/eslint-plugin to enforce HTTP verb suffixes (.get.ts, .post.ts), catch invalid param patterns, and validate route exports right in your editor.",
-    highlights: ["File naming linter", "Export contract checks", "CLI & CI/CD guards"],
-  },
-  {
-    id: "realtime",
-    title: "WebSockets & Server-Sent Events",
-    badge: "Planned",
+    id: "tanstack-query",
+    title: "TanStack Query adapter",
     status: "planned",
-    icon: <Radio className="size-5" />,
+    icon: <Waypoints className="size-5" />,
     iconTone: "sky",
-    description:
-      "Realtime streaming routes (.ws.ts, .sse.ts) with typed event schemas, connection lifecycle hooks, and bi-directional type safety for live updates.",
-    highlights: [".ws.ts & .sse.ts file routes", "Typed event channels", "Streaming client SDK"],
+    today:
+      "No @taserjs/tanstack-query package yet, so queryKey and queryOptions are written by hand.",
+    workaround:
+      "createClient and InferResponseType work with useQuery today — see the typed client guide for the pattern.",
   },
   {
-    id: "observability",
-    title: "Distributed Rate Limiting & Observability",
-    badge: "Planned",
+    id: "inertia",
+    title: "Inertia.js adapter",
     status: "planned",
-    icon: <Blocks className="size-5" />,
+    icon: <Layers className="size-5" />,
     iconTone: "violet",
-    description:
-      "Distributed Redis sliding-window rate limiting, OpenTelemetry distributed tracing spans, Prometheus metrics exporters, and automated ETag cache middleware.",
-    highlights: ["Distributed Rate Limiting", "OpenTelemetry Traces", "ETag & Cache Controls"],
+    today:
+      "No @taserjs/inertia package yet, so a full-stack monolithic app needs a separate framework alongside the API.",
+    workaround:
+      "Pair the typed client with any React or Vue app today — the API is framework-agnostic.",
   },
 ];
 
@@ -69,11 +60,6 @@ const toneStyles = {
     icon: "border-orange-500/20 bg-orange-500/10 text-orange-600 dark:text-orange-400",
     badge: "border-orange-500/20 bg-orange-500/10 text-orange-600 dark:text-orange-400",
     hover: "hover:border-orange-500/30",
-  },
-  emerald: {
-    icon: "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-    badge: "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-    hover: "hover:border-emerald-500/30",
   },
   sky: {
     icon: "border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400",
@@ -87,86 +73,128 @@ const toneStyles = {
   },
 };
 
+const issuesUrl = `https://github.com/${gitConfig.user}/${gitConfig.repo}/issues/new/choose`;
+const issuesListUrl = `https://github.com/${gitConfig.user}/${gitConfig.repo}/issues`;
+
+/**
+ * Sits after the primary CTA. Naming what is not built yet is a trust move, not an argument
+ * against adopting — so it stays below the decision point.
+ */
 export function RoadmapSection() {
   return (
-    <section id="roadmap" className="relative bg-fd-muted/20 scroll-mt-14">
+    <section id="roadmap" className="relative scroll-mt-14">
       <SectionSeparator />
       <div className="mx-auto max-w-(--fd-layout-width) px-6 py-16 md:py-24">
         <SectionHeader
           align="center"
-          className="mb-12"
+          className="mb-10"
           eyebrow="Roadmap"
           title={
             <>
-              What the <SectionAccent>future looks like</SectionAccent>
+              What is <SectionAccent>next</SectionAccent>
             </>
           }
-          description="We're actively building the next generation of type-safe backend tooling. Here is what is on our horizon."
+          description="Three things are not built yet. Here they are, with what works today in the meantime."
         />
 
-        <div className="landing-animate-in landing-delay-2 grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div className="landing-animate-in landing-delay-2 mx-auto grid max-w-5xl grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {roadmapItems.map((item) => {
             const styles = toneStyles[item.iconTone];
             return (
               <div
                 key={item.id}
                 className={cn(
-                  "group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-fd-border bg-fd-card p-6 shadow-sm transition-all duration-300",
-                  "hover:-translate-y-1 hover:shadow-lg",
+                  "group relative flex flex-col overflow-hidden rounded-xl border border-fd-border bg-fd-card p-5 shadow-sm transition-all duration-300",
+                  "hover:-translate-y-0.5 hover:shadow-md",
                   styles.hover,
                 )}
               >
-                <div>
-                  {/* Top Bar: Icon + Status Badge */}
-                  <div className="flex items-center justify-between gap-4">
-                    <div
-                      className={cn(
-                        "flex size-10 items-center justify-center rounded-xl border transition-transform duration-300 group-hover:scale-105",
-                        styles.icon,
-                      )}
-                    >
-                      {item.icon}
-                    </div>
-
+                <div className="flex items-center justify-between gap-3">
+                  <div
+                    className={cn(
+                      "flex size-9 items-center justify-center rounded-lg border transition-transform duration-300 group-hover:scale-105",
+                      styles.icon,
+                    )}
+                  >
+                    {item.icon}
+                  </div>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold",
+                      styles.badge,
+                    )}
+                  >
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold",
-                        styles.badge,
+                        "size-1.5 rounded-full",
+                        item.status === "in-progress"
+                          ? "bg-current animate-pulse"
+                          : "bg-current/50",
                       )}
-                    >
-                      {item.status === "in-progress" ? (
-                        <Sparkles className="size-3" />
-                      ) : (
-                        <Clock className="size-3" />
-                      )}
-                      {item.badge}
-                    </span>
-                  </div>
-
-                  {/* Title & Description */}
-                  <h3 className="mt-5 text-lg font-semibold tracking-tight text-fd-foreground">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-fd-muted-foreground">
-                    {item.description}
-                  </p>
+                      aria-hidden
+                    />
+                    {item.status === "in-progress" ? "In progress" : "Planned"}
+                  </span>
                 </div>
 
-                {/* Highlights Tags */}
-                <div className="mt-6 flex flex-wrap gap-2 pt-4 border-t border-fd-border/50">
-                  {item.highlights.map((highlight) => (
-                    <span
-                      key={highlight}
-                      className="inline-flex items-center gap-1 rounded-md bg-fd-muted/50 px-2.5 py-1 text-[11px] font-medium text-fd-muted-foreground transition-colors group-hover:text-fd-foreground"
-                    >
-                      <CheckCircle2 className="size-3 text-fd-muted-foreground/70" />
-                      {highlight}
-                    </span>
-                  ))}
+                <h3 className="mt-3.5 text-sm font-semibold tracking-tight text-fd-foreground">
+                  {item.title}
+                </h3>
+
+                <p className="mt-1.5 text-xs leading-relaxed text-fd-muted-foreground">
+                  {item.today}
+                </p>
+
+                <div className="mt-3.5 rounded-lg border border-fd-border/60 bg-fd-muted/30 p-2.5">
+                  <p className="font-mono text-[9px] font-semibold tracking-wider text-fd-muted-foreground uppercase">
+                    Works today
+                  </p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-fd-foreground/90">
+                    {item.workaround}
+                  </p>
                 </div>
               </div>
             );
           })}
+        </div>
+
+        {/* Feature request callout */}
+        <div className="landing-animate-in landing-delay-3 mx-auto mt-6 max-w-5xl">
+          <div className="flex flex-col items-start justify-between gap-4 rounded-xl border border-fd-border bg-fd-muted/20 p-5 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-fd-border bg-fd-card text-fd-muted-foreground">
+                <MessageSquarePlus className="size-4.5" aria-hidden />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-fd-foreground">
+                  Need something that is missing?
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-fd-muted-foreground">
+                  Request a feature or report a bug — every issue is read.
+                </p>
+              </div>
+            </div>
+            <a
+              href={issuesUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-fd-primary px-4 py-2 text-xs font-medium text-fd-primary-foreground transition-all duration-300 hover:opacity-90 hover:-translate-y-0.5"
+            >
+              Open an issue
+              <ArrowRight className="size-3.5" aria-hidden />
+            </a>
+          </div>
+          <p className="mt-2.5 text-center font-mono text-[10px] text-fd-muted-foreground/70">
+            or browse{" "}
+            <a
+              href={issuesListUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-fd-primary hover:underline"
+            >
+              open issues
+            </a>
+          </p>
         </div>
       </div>
     </section>

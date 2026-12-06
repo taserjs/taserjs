@@ -40,6 +40,7 @@
   },
   "scripts": {
     "clean": "rimraf dist",
+    "prepare": "pnpm run build",
     "build": "tsdown",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
@@ -48,18 +49,18 @@
   },
   "dependencies": {
     "chokidar": "^5.0.0",
-    "jiti": "^2.4.2",
-    "oxc-parser": "^0.149.0",
+    "jiti": "^2.7.0",
+    "oxc-parser": "^0.161.0",
     "pathe": "^2.0.3"
   },
   "devDependencies": {
     "@taserjs/router": "workspace:*",
     "@taserjs/runtime": "workspace:*",
-    "publint": "^0.3.22",
-    "rimraf": "^6.0.1",
-    "tsdown": "^0.23.0",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.10"
+    "publint": "catalog:",
+    "rimraf": "^6.1.4",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=20.19"

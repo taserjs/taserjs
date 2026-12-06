@@ -1,0 +1,111 @@
+---
+title: Onion Transforms
+description: "Intercept, mutate, and wrap the outgoing Response after await next(), and adapt native Hono middleware with t.hono()."
+icon: RefreshCw
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Every Taser.js middleware and layout follows an **onion model**: `await next()` runs the rest of the pipeline (downstream layouts, validation, and the terminal handler) and resolves to a standard Web `Response`.
+
+Because that value is a plain `Response`, you can inspect it and return a modified one. That is what this page covers — rewriting what comes back out.
+
+<Callout type="info" title="Catching errors is a different task">
+  Wrapping `await next()` in `try/catch` to reshape failures is covered in [Error
+  Handling](/docs/guides/responses/error-handling). This page only transforms successful and
+  pass-through responses.
+</Callout>
+
+---
+
+## 1. Mutating Response Headers
+
+Add headers (such as request IDs, timing, or cache directives) after `await next()` returns:
+
+```ts title="src/routes/$.ts"
+import { t } from "@taserjs/router";
+
+export default t.layout("/*").use(async ({ ctx }, next) => {
+  const start = performance.now();
+  const res = await next();
+
+  res.headers.set("x-request-id", ctx.requestId);
+  res.headers.set("x-duration-ms", (performance.now() - start).toFixed(2));
+  return res;
+});
+```
+
+<Callout type="info" title="Always Return a Response">
+  In Taser.js middleware, you must `return` a `Response` (either `return next(...)`, `return res`
+  after `await next()`, or a short-circuit reply like `unauthorized()`).
+</Callout>
+
+---
+
+## 2. Transforming Status or Body
+
+Because `res` is a Web Standard `Response`, you can inspect its status, clone or read its body, and return a new `Response`:
+
+```ts title="src/middleware/envelope.ts"
+import { middleware } from "@taserjs/router";
+import { json } from "@taserjs/router/reply";
+
+export const wrapSuccessEnvelope = middleware(async ({ ctx }, next) => {
+  const res = await next();
+  const contentType = res.headers.get("content-type") ?? "";
+
+  if (!res.ok || !contentType.includes("application/json")) {
+    return res;
+  }
+
+  const data = await res.json();
+  return json(
+    { ok: true, requestId: ctx.requestId, data },
+    { status: res.status, headers: res.headers },
+  );
+});
+```
+
+---
+
+## 3. Wrapping Native Hono Middleware (`t.hono`)
+
+Reuse existing Hono `(c, next) => ...` middleware directly inside Taser.js layouts or routes with `t.hono()`:
+
+```ts title="src/routes/$.ts"
+import { t } from "@taserjs/router";
+import { poweredBy } from "hono/powered-by";
+
+export default t.layout("/*").use(t.hono(poweredBy()));
+```
+
+### Extracting Typed State or Services from Hono Middleware
+
+Pass a second `refine(c, next)` callback when a Hono middleware populates `c.get(...)` and you want to forward it as typed Taser `state` or `services`:
+
+```ts
+import { t } from "@taserjs/router";
+import { requestId } from "hono/request-id";
+
+export const honoRequestId = t.hono(requestId(), (c, next) => {
+  return next({ honoRequestId: c.get("requestId") });
+});
+```
+
+---
+
+## Next Guides
+
+<Cards>
+  <Card
+    title="Reply, Streaming & Cookies"
+    href="/docs/guides/responses/response"
+    description="Send typed JSON, streams, SSE, and signed cookies from handlers."
+  />
+  <Card
+    title="Error Handling"
+    href="/docs/guides/responses/error-handling"
+    description="Customize global .onError(), .notFound(), and 422 validation envelopes."
+  />
+</Cards>

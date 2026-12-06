@@ -11,29 +11,29 @@
     "types:check": "pnpm run typecheck"
   },
   "dependencies": {
-    "@base-ui/react": "^1.7.0",
+    "@base-ui/react": "^1.9.0",
     "@fuma-translate/react": "^1.0.2",
-    "@fumadocs/base-ui": "^16.15.8",
+    "@fumadocs/base-ui": "^16.19.10",
     "class-variance-authority": "^0.7.1",
-    "cnfast": "^0.1.0",
-    "framer-motion": "^13.1.0",
-    "fumadocs-core": "16.15.8",
-    "fumadocs-mdx": "15.2.3",
-    "fumadocs-ui": "npm:@fumadocs/base-ui@16.15.8",
-    "lucide-react": "^1.28.0",
-    "next": "16.3.0",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "takumi-js": "^2.5.6"
+    "cnfast": "^0.2.0",
+    "framer-motion": "^14.14.0",
+    "fumadocs-core": "16.19.10",
+    "fumadocs-mdx": "15.6.5",
+    "fumadocs-ui": "npm:@fumadocs/base-ui@16.19.10",
+    "lucide-react": "^1.87.0",
+    "next": "16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "takumi-js": "^2.22.1"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/mdx": "^2.0.14",
-    "@types/node": "^26.1.2",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
-    "postcss": "^8.5.25",
-    "tailwindcss": "^4.3.3",
-    "typescript": "^6.0.3"
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3"
   }
 }

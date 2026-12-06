@@ -1,171 +1,191 @@
 # Project Setup & Configuration
 
-Read when scaffolding a new project, adding Taser.js to an existing app, configuring `taserjs.config.ts`, or setting up build scripts.
+Read when scaffolding a project, adding Taser.js to an existing app by hand, configuring
+`taserjs.config.ts`, or wiring dev/build/typecheck scripts.
 
-## CLI Scaffolding
+---
 
-Scaffold interactive or headless projects with `create-taserjs`:
+## 1. Scaffold
 
 ```bash
 pnpm create taserjs@latest my-api
 ```
 
-Non-interactive CI and agent flags (`create-taserjs --help`):
-
-| Flag              | Options                                                                                            | Default / Description                                                  |
-| :---------------- | :------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
-| `-f, --framework` | `none`, `tanstack-router`, `react-router`, `tanstack-start`, `nextjs`, `nuxt`, `sveltekit`, `vite` | `none` (API-only)                                                      |
-| `-t, --template`  | `react`, `vue`, `svelte`, `solid`, `preact`                                                        | Template for `--framework vite`                                        |
-| `-p, --preset`    | `node-server`, `cloudflare-module`, `vercel`, `netlify`, `aws-lambda`, or any Nitro preset         | `node-server`                                                          |
-| `--host`          | `none`, `express`, `fastify`, `hono`, `elysia`                                                     | `none` (Host pass-through server)                                      |
-| `-v, --validator` | `zod`, `valibot`, `arktype`, `none`                                                                | Standard Schema library                                                |
-| `--db`            | `drizzle`, `prisma`, `kysely`, `none`                                                              | Database ORM/query builder                                             |
-| `--driver`        | `sqlite`, `postgres`, `mysql`                                                                      | Database driver                                                        |
-| `-l, --logger`    | `pino`, `winston`, `none`                                                                          | Structured logger                                                      |
-| `--skip-install`  | boolean                                                                                            | Skip dependency install (the agent skill still installs)               |
-| `--skill`         | boolean                                                                                            | Install the Taser.js agent skill (default: true; `--no-skill` to skip) |
-| `-y`, `--yes`     | boolean                                                                                            | Accept default values for unprovided options                           |
-
-> [!NOTE]
-> `--db` and `--driver` are separate flags (e.g. `--db drizzle --driver postgres`). There is no `--json` flag or combined `drizzle:postgres` syntax.
-
-> [!NOTE]
-> The agent skill installs from `taserjs/taserjs` via the `skills` CLI. It requires Node.js 22.20 or later. A failed skill install never fails the scaffold. Add `--no-skill` in CI when you do not want it.
-
-Example non-interactive scaffold:
+Non-interactive (CI, agents, reproducible bug reports):
 
 ```bash
 pnpm create taserjs@latest my-api \
   --framework none \
   --preset node-server \
-  --db drizzle \
-  --driver sqlite \
   --validator zod \
+  --db drizzle \
+  --driver postgres \
   --logger pino \
   -y
 ```
 
-## Generated Project Layouts
+| Flag              | Values                                                                                             | Default       | Notes                                                      |
+| :---------------- | :------------------------------------------------------------------------------------------------- | :------------ | :--------------------------------------------------------- |
+| `-f, --framework` | `none`, `vite`, `nextjs`, `nuxt`, `sveltekit`, `react-router`, `tanstack-start`, `tanstack-router` | prompted      | `none` is a standalone API                                 |
+| `-t, --template`  | `react`, `vue`, `svelte`, `solid`, `preact`                                                        | prompted      | Only for `--framework vite`                                |
+| `-p, --preset`    | `none`, `node-server`, `cloudflare-module`, `vercel`, `netlify`, `aws-lambda`, any Nitro preset    | `node-server` | `none` skips Nitro and builds with plain Vite              |
+| `--host`          | `none`, `express`, `fastify`, `hono`, `elysia`                                                     | `none`        | Host pass-through entry; API-only and Vite projects        |
+| `-v, --validator` | `zod`, `valibot`, `arktype`, `none`                                                                | `zod`         | Standard Schema library plus a sample schema               |
+| `--db`            | `drizzle`, `prisma`, `kysely`, `none`                                                              | `none`        | Writes a client module and starter schema, wired into boot |
+| `--driver`        | `sqlite`, `postgres`, `mysql`                                                                      | per ORM       | Required when `--db` is not `none`                         |
+| `-l, --logger`    | `pino`, `winston`, `none`                                                                          | `none`        | Wired into `ctx.logger`                                    |
+| `--skill`         | boolean                                                                                            | `true`        | Installs the agent skill; `--no-skill` skips it            |
+| `--skip-install`  | boolean                                                                                            | `false`       | Skips dependency install, not the skill                    |
+| `-y, --yes`       | boolean                                                                                            | `false`       | Accept defaults for anything unset                         |
 
-### 1. API-Only (`--framework none`)
+`--yes` never blocks, but an omitted flag falls back to a default rather than prompting. Pin every flag
+that matters if a scaffold must be reproducible.
+
+---
+
+## 2. Generated Layouts
+
+**API-only** (`--framework none`):
 
 ```text
 my-api/
-├── nitro.config.ts         # Nitro server preset configuration
-├── taserjs.config.ts       # Server & route directories
-├── vite.config.ts          # Vite configuration with taser() and nitro() plugins
-├── tsconfig.json           # NodeNext module resolution, strict mode
-├── package.json            # scripts: dev, build, start
+├── nitro.config.ts          # preset
+├── taserjs.config.ts        # serverDir / routesDir / outputDir / app
+├── vite.config.ts           # taser() and, with Nitro, nitro()
+├── tsconfig.json
 └── src/
-    ├── taser.ts            # export default defineTaser({ ... })
-    ├── context.ts          # createContext({ boot, request })
+    ├── taser.ts             # export default defineTaser()
+    ├── context.ts           # createContext({ boot, request })
     ├── routes/
-    │   ├── index.get.ts    # GET /
-    │   └── $.ts            # Root layout: t.layout("/*")
-    └── .taserjs/
-        └── routes.gen.ts   # Generated app manifest & ambient types
+    │   ├── index.get.ts
+    │   └── $.ts
+    └── .taserjs/routes.gen.ts   # generated; git-ignored
 ```
 
-### 2. Fullstack Frameworks (`nextjs`, `tanstack-start`, `react-router`, `sveltekit`)
+**Fullstack** (`nextjs`, `tanstack-start`, `react-router`, `sveltekit`): server code lives in
+`src/server` (`app/server` for React Router) with `serverDir: "src/server"`.
 
-Server routes and application files live in `src/server` (or `app/server` in React Router):
+**Nuxt**: `serverDir: "api"`, because Nuxt owns `server/` and `app/`.
 
-```text
-my-app/
-├── taserjs.config.ts       # serverDir: "src/server"
-└── src/
-    ├── server/
-    │   ├── taser.ts
-    │   ├── context.ts
-    │   └── routes/
-    └── app/ (or routes/)   # Framework frontend files and API catch-all mount
-```
+---
 
-### 3. Nuxt (`--framework nuxt`)
+## 3. Configuration Files
 
-Nuxt reserves `server/` and `app/` for its own file-based routing. Taser.js isolates server files under `api/`:
-
-```text
-my-nuxt-app/
-├── taserjs.config.ts       # serverDir: "api"
-├── api/
-│   ├── taser.ts
-│   ├── context.ts
-│   └── routes/
-└── server/api/
-    ├── [...slug].ts        # Nuxt catch-all handler forwarding to Taser app
-    └── index.ts            # Nuxt root /api handler forwarding to Taser app
-```
-
-## Manual Installation
-
-Add Taser.js packages to an existing project:
-
-```bash
-# Standalone / API-only
-pnpm add @taserjs/router @taserjs/runtime zod
-pnpm add -D @taserjs/cli @taserjs/plugin vite nitro
-
-# Fullstack or frontend consumer (adds typed client)
-pnpm add @taserjs/client
-```
-
-## Configuration Files
-
-### `taserjs.config.ts`
-
-Defines filesystem paths for routes scanning and manifest generation:
-
-```ts
+```ts title="taserjs.config.ts"
 import { defineConfig } from "@taserjs/cli";
 
 export default defineConfig({
-  serverDir: "src", // Base server directory (e.g. "src", "src/server", "api")
-  routesDir: "routes", // Route directory relative to serverDir
-  outputDir: ".taserjs", // Output directory relative to serverDir for routes.gen.ts
-  app: "taser.ts", // Application definition file relative to serverDir
+  serverDir: "src", // relative to the project root
+  routesDir: "routes", // relative to serverDir
+  outputDir: ".taserjs", // relative to serverDir
+  app: "taser.ts", // relative to serverDir
 });
 ```
 
-### `vite.config.ts` (Standalone / API-Only)
+The CLI and every bundler plugin read this one file, so route discovery behaves identically in dev,
+build, and CI. Change paths here — never in plugin options. URL prefixes belong in
+`defineTaser().basePath(...)`.
 
-```ts
+```ts title="vite.config.ts"
+import { taser } from "@taserjs/plugin/vite";
 import { defineConfig } from "vite";
+
+export default defineConfig({ plugins: [taser()] });
+```
+
+With Nitro, chain `nitro()` **after** `taser()` so Nitro receives the compiled app:
+
+```ts title="vite.config.ts"
 import { taser } from "@taserjs/plugin/vite";
 import { nitro } from "nitro/vite";
+import { defineConfig } from "vite";
 
-export default defineConfig({
-  plugins: [taser(), nitro()],
-});
+export default defineConfig({ plugins: [taser(), nitro()] });
 ```
 
-### `nitro.config.ts`
-
-```ts
+```ts title="nitro.config.ts"
 import { defineConfig } from "nitro/config";
 
-export default defineConfig({
-  preset: "node-server",
-});
+export default defineConfig({ preset: "node-server" });
 ```
 
-## CLI Commands
+A minimal `tsconfig.json` — the `.taserjs` glob is mandatory, or `ctx` and `state` degrade to `{}`:
 
-The `@taserjs/cli` binary provides `taser` (or `npx @taserjs/cli`):
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src/**/*", "src/.taserjs/**/*", "taserjs.config.ts", "vite.config.ts"]
+}
+```
+
+Use `.js` extensions on relative imports inside server code (`import { context } from "./context.js"`),
+because the generated manifest is ESM.
+
+---
+
+## 4. CI Scripts
+
+`routes.gen.ts` is generated and git-ignored, so a clean checkout has no manifest. Generate before
+typechecking, and do it in a `pretypecheck` hook so nobody can forget:
+
+```json title="package.json"
+{
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node dist/serve.mjs",
+    "pretypecheck": "taser generate",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "taser generate && vitest run"
+  }
+}
+```
+
+The CI gate for this repo's shape is `taser generate && tsc --noEmit && vitest run`. On a Nitro build the
+entry point comes from Nitro, so `start` becomes `node .output/server/index.mjs` instead.
+
+---
+
+## 5. Manual Installation
 
 ```bash
-# Generate manifest and ambient route types
-taser generate
-
-# Generate with explicit config file
-taser generate -c taserjs.config.ts
-
-# Watch mode for route generation
-taser generate -w
+pnpm add @taserjs/router @taserjs/runtime zod
+pnpm add -D @taserjs/cli @taserjs/plugin vite typescript
 ```
+
+Add `@taserjs/client` when a frontend in the same repo calls the API, and `nitro` (dev) when you need a
+platform build. `hono` and `srvx` arrive as dependencies of `@taserjs/runtime`; do not install them
+directly.
+
+Then create, in order: `taserjs.config.ts`, `vite.config.ts`, `tsconfig.json` (with `.taserjs` included),
+`src/context.ts`, `src/taser.ts`, and a first route.
+
+---
+
+## 6. `taser generate`
+
+```bash
+taser generate                  # write the manifest once
+taser generate --watch          # watch routes and scaffold empty files
+taser generate -c taserjs.config.ts
+```
+
+`--watch` also fills empty route/layout files with the matching builder boilerplate, which is what makes
+"create an empty file" a valid workflow. Without it, the CLI only reports mismatches.
+
+---
 
 ## Verify
 
-1. Run `taser generate` or `npx @taserjs/cli generate`.
-2. Confirm `${serverDir}/.taserjs/routes.gen.ts` exists and contains `export const app = createTaserApp(...)`.
-3. Run `npx tsc --noEmit` to verify type resolutions.
+1. `taser generate` exits clean (no collisions, no path mismatches).
+2. `${serverDir}/.taserjs/routes.gen.ts` exports `app`, `routeManifest`, and `AppManifest`.
+3. `tsc --noEmit` passes; `ctx.db` and `state.user` autocomplete in a handler.
+4. `pnpm dev` serves a route over HTTP, and `basePath` (if set) prefixes it.

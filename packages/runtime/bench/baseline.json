@@ -3,102 +3,102 @@
   "rounds": 15,
   "cases": {
     "1. Plain Route (Baseline GET) :: plain route": {
-      "ratio": 1.045,
-      "taserMicros": 4.74,
-      "honoMicros": 4.55,
-      "taserRequestsPerSecond": 210973,
-      "honoRequestsPerSecond": 219875
+      "ratio": 1.016,
+      "taserMicros": 4.36,
+      "honoMicros": 4.29,
+      "taserRequestsPerSecond": 229481,
+      "honoRequestsPerSecond": 233313
     },
     "2. Route Middleware (1 inline middleware) :: 1 route middleware": {
-      "ratio": 1.338,
-      "taserMicros": 7.01,
-      "honoMicros": 5.29,
-      "taserRequestsPerSecond": 142581,
-      "honoRequestsPerSecond": 189051
+      "ratio": 1.12,
+      "taserMicros": 5.69,
+      "honoMicros": 5.07,
+      "taserRequestsPerSecond": 175855,
+      "honoRequestsPerSecond": 197197
     },
     "3. Layout Middleware with State :: 1 layout middleware with state": {
-      "ratio": 1.235,
-      "taserMicros": 6.81,
-      "honoMicros": 5.47,
-      "taserRequestsPerSecond": 146854,
-      "honoRequestsPerSecond": 182825
+      "ratio": 1.051,
+      "taserMicros": 5.59,
+      "honoMicros": 5.28,
+      "taserRequestsPerSecond": 178855,
+      "honoRequestsPerSecond": 189266
     },
     "4. Composed Layout + Route Middleware :: 1 layout + 1 route middleware": {
-      "ratio": 1.225,
-      "taserMicros": 7.37,
-      "honoMicros": 6.14,
-      "taserRequestsPerSecond": 135708,
-      "honoRequestsPerSecond": 162880
+      "ratio": 1.065,
+      "taserMicros": 6.13,
+      "honoMicros": 5.7,
+      "taserRequestsPerSecond": 163042,
+      "honoRequestsPerSecond": 175373
     },
     "5. Layout Middleware with State & Dynamic Service :: layout state + dynamic service": {
-      "ratio": 1.149,
-      "taserMicros": 6.94,
-      "honoMicros": 5.93,
-      "taserRequestsPerSecond": 144049,
-      "honoRequestsPerSecond": 168630
+      "ratio": 1.061,
+      "taserMicros": 5.66,
+      "honoMicros": 5.31,
+      "taserRequestsPerSecond": 176681,
+      "honoRequestsPerSecond": 188256
     },
     "6. Body Parsing & Schema Validation :: POST JSON with Standard Schema validation": {
-      "ratio": 1.009,
-      "taserMicros": 35.36,
-      "honoMicros": 34.79,
-      "taserRequestsPerSecond": 28282,
-      "honoRequestsPerSecond": 28746
+      "ratio": 1.102,
+      "taserMicros": 32.06,
+      "honoMicros": 29.08,
+      "taserRequestsPerSecond": 31195,
+      "honoRequestsPerSecond": 34393
     },
     "11. Validation Error Fast Path (422 Rejection) :: 422 early rejection on invalid body": {
-      "ratio": 1.085,
-      "taserMicros": 35.48,
-      "honoMicros": 32.71,
-      "taserRequestsPerSecond": 28184,
-      "honoRequestsPerSecond": 30569
+      "ratio": 1.107,
+      "taserMicros": 29.75,
+      "honoMicros": 27.18,
+      "taserRequestsPerSecond": 33615,
+      "honoRequestsPerSecond": 36796
     },
     "7. Context Resolution Overhead (boot + request context) :: createContext resolution": {
-      "ratio": 1.071,
-      "taserMicros": 5.98,
-      "honoMicros": 5.52,
-      "taserRequestsPerSecond": 167268,
-      "honoRequestsPerSecond": 181263
+      "ratio": 0.999,
+      "taserMicros": 5.35,
+      "honoMicros": 5.34,
+      "taserRequestsPerSecond": 186896,
+      "honoRequestsPerSecond": 187180
     },
     "8. Dynamic Route Parameter Extraction :: params extraction (no schema)": {
-      "ratio": 1.154,
-      "taserMicros": 5.93,
-      "honoMicros": 5.09,
-      "taserRequestsPerSecond": 168538,
-      "honoRequestsPerSecond": 196398
+      "ratio": 1.119,
+      "taserMicros": 5.6,
+      "honoMicros": 5.02,
+      "taserRequestsPerSecond": 178593,
+      "honoRequestsPerSecond": 199103
     },
     "8. Dynamic Route Parameter Extraction :: params extraction + schema coercion": {
-      "ratio": 0.916,
-      "taserMicros": 6.66,
-      "honoMicros": 7.16,
-      "taserRequestsPerSecond": 150096,
-      "honoRequestsPerSecond": 139578
+      "ratio": 1.032,
+      "taserMicros": 7.03,
+      "honoMicros": 6.74,
+      "taserRequestsPerSecond": 142226,
+      "honoRequestsPerSecond": 148267
     },
     "9. Query Parameter Extraction & Coercion :: query extraction (no schema)": {
-      "ratio": 1.031,
-      "taserMicros": 5.62,
-      "honoMicros": 5.51,
-      "taserRequestsPerSecond": 178059,
-      "honoRequestsPerSecond": 181348
+      "ratio": 0.893,
+      "taserMicros": 4.6,
+      "honoMicros": 5.14,
+      "taserRequestsPerSecond": 217175,
+      "honoRequestsPerSecond": 194671
     },
     "9. Query Parameter Extraction & Coercion :: query extraction + schema coercion": {
-      "ratio": 0.928,
-      "taserMicros": 6.69,
-      "honoMicros": 7.43,
-      "taserRequestsPerSecond": 149496,
-      "honoRequestsPerSecond": 134548
+      "ratio": 0.986,
+      "taserMicros": 6.55,
+      "honoMicros": 6.71,
+      "taserRequestsPerSecond": 152675,
+      "honoRequestsPerSecond": 149131
     },
     "9. Query Parameter Extraction & Coercion :: query string present, handler ignores it": {
-      "ratio": 1.228,
-      "taserMicros": 5.58,
-      "honoMicros": 4.59,
-      "taserRequestsPerSecond": 179282,
-      "honoRequestsPerSecond": 217722
+      "ratio": 1.026,
+      "taserMicros": 4.53,
+      "honoMicros": 4.37,
+      "taserRequestsPerSecond": 220891,
+      "honoRequestsPerSecond": 229024
     },
     "10. Cookie Middleware & Flushing Lifecycle :: cookie read + 2 Set-Cookie writes": {
-      "ratio": 1.34,
-      "taserMicros": 14.62,
-      "honoMicros": 10.24,
-      "taserRequestsPerSecond": 68403,
-      "honoRequestsPerSecond": 97616
+      "ratio": 1.248,
+      "taserMicros": 12.27,
+      "honoMicros": 9.92,
+      "taserRequestsPerSecond": 81497,
+      "honoRequestsPerSecond": 100796
     }
   }
 }

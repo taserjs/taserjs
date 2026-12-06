@@ -1,0 +1,100 @@
+---
+title: Typed Client
+description: "Call your Taser.js API from any frontend or Node/Edge service using @taserjs/client with zero OpenAPI codegen."
+icon: Cable
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+`@taserjs/client` wraps `fetch` in a lightweight TypeScript proxy driven by your generated `AppManifest` type, giving you autocomplete for paths, params, query strings, bodies, and response payloads.
+
+---
+
+## 1. Initialize the Client
+
+```ts title="src/lib/api.ts"
+import { createClient } from "@taserjs/client";
+import type { AppManifest } from "../.taserjs/routes.gen.js";
+
+export const api = createClient<AppManifest>({
+  baseUrl: "http://localhost:3000", // Or "/api" when mounted under a fullstack app
+  headers: () => ({
+    Authorization: `Bearer ${localStorage.getItem("token") ?? ""}`,
+  }),
+});
+```
+
+---
+
+## 2. Calling Routes & Dynamic Params
+
+Path segments map directly to proxy properties. A dynamic segment becomes a property prefixed with `_`, and its value is passed through `param`:
+
+```ts
+// GET /users
+const listRes = await api.users.$get({ query: { page: 1 } });
+const users = await listRes.json();
+
+// GET /users/:id  ->  param key is the bare name, "id"
+const userRes = await api.users._id.$get({ param: { id: "usr_123" } });
+const user = await userRes.json();
+
+// POST /admin/reports
+const createRes = await api.admin.reports.$post({
+  body: { title: "Q4 Metrics" },
+});
+```
+
+<Callout type="warn" title="Dynamic segments are not callable">
+  `api.users.$id("usr_123")` throws `Invalid client method path`. The `$` prefix is reserved for
+  method calls (`$get`, `$post`, …), so dynamic segments use `_` and receive their values from
+  `param`. The wildcard segment follows the same rule: `api.files._splat.$get({ param: { _splat: "a/b.txt" } })`.
+</Callout>
+
+<Callout type="info" title="Per-Request Overrides">
+  Pass a second `ClientRequestOptions` argument (`{ headers, fetch, init }`) for per-request
+  `headers`, a custom `fetch`, or `RequestInit` options such as `init: { signal, credentials }`.
+</Callout>
+
+---
+
+## 3. Using with TanStack Query
+
+Use `InferResponseType` (from `@taserjs/client`) when sharing types with UI hooks:
+
+```ts
+import { useQuery } from "@tanstack/react-query";
+import type { InferResponseType } from "@taserjs/client";
+
+import { api } from "../lib/api.js";
+
+type User = InferResponseType<typeof api.users._id.$get>;
+
+export function useUser(id: string) {
+  return useQuery({
+    queryKey: ["users", id],
+    queryFn: async () => {
+      const res = await api.users._id.$get({ param: { id } });
+      if (!res.ok) throw new Error("Failed to load user");
+      return (await res.json()) as User;
+    },
+  });
+}
+```
+
+---
+
+## Next Guides
+
+<Card
+  title="Testing"
+  href="/docs/guides/deployment-and-testing/testing"
+  description="Call these endpoints in-process with app.fetch() and stub boot services with createTaserApp()."
+/>
+
+<Card
+  title="Response"
+  href="/docs/guides/responses/response"
+  description="Tighten client inference by declaring .returns() contracts on your routes."
+/>

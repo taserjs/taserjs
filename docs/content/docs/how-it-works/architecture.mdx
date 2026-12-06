@@ -1,0 +1,98 @@
+---
+title: Architecture
+description: "How a Taser.js application is assembled: the TanStack-inspired mental model, and the split between defineTaser() and the generated routes.gen.ts entry."
+icon: Cpu
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Traditional TypeScript backends separate route registration, middleware ordering, and client types into disconnected files. Over time, `Variables` generics drift, `req.user as User` casts creep in, and middleware ends up mounted on the wrong URL branch.
+
+Taser.js solves this by adapting **TanStack Router's filesystem mental model** to backend REST APIs and compiling the result into a standard **Hono** application.
+
+---
+
+## 1. The Filesystem Is the Source of Truth
+
+There is no route registry to edit. A file in `src/routes/` **is** the route, and its location decides its URL:
+
+```text
+src/routes/
+├── $.ts                  ->  /*        root layout
+├── health.get.ts         ->  GET /health
+├── users/
+│   ├── index.get.ts      ->  GET /users
+│   ├── $id.get.ts        ->  GET /users/:id
+│   └── $id.delete.ts     ->  DELETE /users/:id
+└── admin.ts              ->  /admin/*  branch layout
+```
+
+Anything that a router usually needs — a path string, a method, a middleware chain — is derived. That derivation happens once, at build time, and its output is the single import that ties everything together.
+
+The naming rules are covered exhaustively in [File Conventions](/docs/reference/file-conventions).
+
+---
+
+## 2. Two Layers: Definition vs. Runtime
+
+Taser.js separates _declaring_ an application from _compiling_ one.
+
+| Layer                       | File                         | Produced by                         | Contains                                                             |
+| :-------------------------- | :--------------------------- | :---------------------------------- | :------------------------------------------------------------------- |
+| **Application Definition**  | `src/taser.ts`               | you                                 | `context`, `basePath`, `.onError()`, `.notFound()`, response options |
+| **Generated Runtime Entry** | `src/.taserjs/routes.gen.ts` | `@taserjs/plugin` or `@taserjs/cli` | The runnable `app`, route manifest, and ambient types                |
+
+### The Application Definition
+
+`defineTaser()` returns an uninstantiated `TaserDefinition`. It describes configuration only — no server is created and no routes are imported:
+
+```ts title="src/taser.ts"
+import { defineTaser } from "@taserjs/router";
+
+import { context } from "./context.js";
+
+export default defineTaser().context(context);
+```
+
+Because this file has no knowledge of your routes, it is safe to import from tests and from tooling.
+
+### The Generated Runtime Entry
+
+`routes.gen.ts` imports your definition plus every discovered route and layout, then compiles them into a Hono instance:
+
+```ts title="src/.taserjs/routes.gen.ts (generated)"
+export const app = createTaserApp(routeManifest, taser);
+export default app;
+
+export type AppManifest = RouteManifest;
+export type RoutePath = "/health" | "/users" | "/users/:id" | /* … */;
+export type LayoutHierarchy = { … };
+export type AppContext = typeof taser.$Infer.Context;
+```
+
+It exports four things you will actually use:
+
+- **`app`** — the runnable Hono instance (also the default export)
+- **`createApp`** — builds an `app` against an override `TaserDefinition`, for tests
+- **`routeManifest`** — the composed route table
+- **`AppManifest`**, **`RoutePath`**, **`LayoutHierarchy`**, **`AppContext`** — ambient types
+
+Because the file lives inside `src/`, a standard `"include": ["src/**/*"]` in `tsconfig.json` picks up the ambient augmentations automatically. You never import them to use them.
+
+<Cards>
+  <Card
+    title="Request Lifecycle"
+    href="/docs/how-it-works/request-lifecycle"
+    description="What happens between app.fetch(request) and the Response."
+  />
+  <Card
+    title="Type-Safety Model"
+    href="/docs/how-it-works/type-safety-model"
+    description="Why literal path strings and LayoutHierarchy make the types cascade."
+  />
+  <Card
+    title="Config"
+    href="/docs/reference/config"
+    description="Where serverDir, routesDir, outputDir, and app point."
+  />
+</Cards>

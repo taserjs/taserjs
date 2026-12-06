@@ -1,0 +1,66 @@
+---
+title: SvelteKit
+description: "Mount a file-based Taser.js REST API under /api in a SvelteKit app with a typed client for load functions and components."
+icon: Layers
+---
+
+Mount Taser.js under `/api` in **SvelteKit** while keeping SvelteKit routing, SSR, and adapters intact.
+
+---
+
+## 1. Scaffold
+
+```bash
+pnpm create taserjs@latest my-app --framework sveltekit -y
+```
+
+---
+
+## 2. Manual Wiring
+
+1. **Add `taser()` before `sveltekit()` in `vite.config.ts`:**
+
+```ts title="vite.config.ts"
+import { sveltekit } from "@sveltejs/kit/vite";
+import { taser } from "@taserjs/plugin/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [taser(), sveltekit()],
+});
+```
+
+2. **Set `basePath("/api")` in `src/server/taser.ts`:**
+
+```ts title="src/server/taser.ts"
+import { defineTaser } from "@taserjs/router";
+import { context } from "./context.js";
+
+export default defineTaser().basePath("/api").context(context);
+```
+
+3. **Mount the catch-all endpoint in `src/routes/api/[...path]/+server.ts`:**
+
+```ts title="src/routes/api/[...path]/+server.ts"
+import type { RequestHandler } from "./$types";
+import { app } from "../../../server/.taserjs/routes.gen";
+
+const handle: RequestHandler = ({ request }) => app.fetch(request);
+
+export const GET = handle;
+export const POST = handle;
+export const PUT = handle;
+export const PATCH = handle;
+export const DELETE = handle;
+```
+
+---
+
+## 3. Calling the Typed Client
+
+```ts title="src/api.ts"
+import { createClient } from "@taserjs/client";
+import type { AppManifest } from "./server/.taserjs/routes.gen";
+
+export const api = createClient<AppManifest>({ baseUrl: "/api" });
+```

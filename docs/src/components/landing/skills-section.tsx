@@ -84,13 +84,13 @@ export function SkillsSection() {
         <SectionHeader
           align="center"
           className="mx-auto max-w-3xl"
-          eyebrow="Agent Skills"
+          eyebrow="Built for AI-Assisted Teams"
           title={
             <>
-              Supercharge your AI agent with official <SectionAccent>Taser.js Skills</SectionAccent>
+              Your agent cannot <SectionAccent>quietly break auth</SectionAccent>
             </>
           }
-          description="Equip Cursor, Claude Code, Windsurf, Copilot, Cline, and Codex with deep knowledge of Taser.js file conventions, cascading layouts, Standard Schema validation, and client RPC."
+          description="An AI assistant writes a route and mounts the wrong guard. Here that is a tsc error, not a 2am incident. Install the skill so your agent knows the file conventions, the layout cascade, and the branch rules before it writes a line."
         />
 
         {/* Side-by-Side Quickstart Window */}
@@ -245,11 +245,12 @@ export function SkillsSection() {
                   </div>
                 </div>
 
-                {/* Phased Builder Rule Note */}
+                {/* Correctness note */}
                 <div className="flex items-start gap-2 rounded-xl border border-fd-border/70 bg-fd-muted/20 p-3 text-xs text-fd-muted-foreground">
                   <Lightbulb className="size-4 shrink-0 mt-0.5 text-amber-500" />
                   <span>
-                    The skill ensures the Agent follows the Taser.js conventions and best practices.
+                    The skill teaches the agent the same invariants the compiler enforces. When it
+                    still gets one wrong, <code className="font-mono">tsc</code> catches it.
                   </span>
                 </div>
               </div>

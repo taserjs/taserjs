@@ -1,167 +1,126 @@
-# Streaming & Server-Sent Events (SSE)
+# Streaming & Server-Sent Events
 
-Read when streaming responses, serving Server-Sent Events (SSE), or returning binary streams, buffers, or blobs.
+Read when a route returns a Web stream, SSE, a binary buffer, or a blob instead of JSON.
 
-## Stream Helpers Overview
-
-Import streaming helpers from `@taserjs/router/stream`:
+Import from `@taserjs/router/stream`. Helpers produce standard `Response` objects, so they compose with
+middleware transforms and `.returns()` like any other reply.
 
 ```ts
-import {
-  sse,
-  pipe,
-  buffer,
-  blob,
-  formatSSE,
-  type SSEController,
-  type SSEMessage,
-} from "@taserjs/router/stream";
+import { sse, pipe, buffer, blob, formatSSE } from "@taserjs/router/stream";
 ```
 
-> [!NOTE]
-> Taser.js does not provide a `file()` helper. Return files via `blob(fileBlob)` or `pipe(fileReadableStream)`.
+There is no `file()` helper; send files as `blob(fileBlob)` or `pipe(fileReadableStream)`.
 
-## Server-Sent Events (`sse`)
+---
 
-`sse(callback, init?)` initializes a compliant W3C Server-Sent Events stream:
+## 1. SSE
 
-- Sets headers: `content-type: text/event-stream; charset=utf-8`, `cache-control: no-cache, no-transform`, `connection: keep-alive`, `x-accel-buffering: no`.
-- Passes an `SSEController` to the callback.
-
-```ts
-// src/routes/events.get.ts
+```ts title="src/routes/events.get.ts"
 import { t } from "@taserjs/router";
 import { sse } from "@taserjs/router/stream";
 
-export default t.get("/events").handler(() => {
-  return sse(async (stream) => {
-    // Write formatted message objects
-    await stream.write({
-      event: "connected",
-      data: { status: "ready" },
-    });
+export default t.get("/events").handler(() =>
+  sse(async (stream) => {
+    await stream.write({ event: "connected", data: { ok: true } });
 
     let count = 0;
-    const interval = setInterval(async () => {
-      if (stream.aborted) {
-        clearInterval(interval);
-        return;
-      }
+    const timer = setInterval(async () => {
+      if (stream.aborted) return clearInterval(timer);
 
       count += 1;
-      await stream.write({
-        id: String(count),
-        event: "tick",
-        data: { count, timestamp: Date.now() },
-      });
+      await stream.write({ id: String(count), event: "tick", data: { count } });
 
       if (count >= 5) {
-        clearInterval(interval);
+        clearInterval(timer);
         stream.close();
       }
     }, 1000);
 
-    // Listen for client disconnect
-    stream.onAbort(() => {
-      clearInterval(interval);
-    });
-  });
-});
+    stream.onAbort(() => clearInterval(timer));
+  }),
+);
 ```
 
-### `SSEController` Methods
+`sse()` sets `content-type: text/event-stream`, `cache-control: no-cache, no-transform`,
+`connection: keep-alive`, and `x-accel-buffering: no`.
 
-| Method / Property | Signature                                          | Description                                         |
-| :---------------- | :------------------------------------------------- | :-------------------------------------------------- |
-| `write(msg)`      | `(message: SSEMessage \| string) => Promise<void>` | Sends an event formatted according to SSE protocol  |
-| `close()`         | `() => void`                                       | Closes the stream gracefully                        |
-| `onAbort(fn)`     | `(listener: () => void) => () => void`             | Registers an abort callback when client disconnects |
-| `aborted`         | `boolean`                                          | Whether the client request has aborted              |
+| Member        | Signature                                          | Purpose                     |
+| :------------ | :------------------------------------------------- | :-------------------------- |
+| `write(msg)`  | `(message: SSEMessage \| string) => Promise<void>` | Send one event              |
+| `close()`     | `() => void`                                       | End the stream cleanly      |
+| `onAbort(fn)` | `(listener: () => void) => () => void`             | Run on client disconnect    |
+| `aborted`     | `boolean`                                          | Whether the client has gone |
 
-## ReadableStream Piping (`pipe`)
+Always clear timers and listeners on abort. An SSE handler that ignores `onAbort` keeps a database
+cursor and a timer alive for every disconnected browser.
 
-Wrap any standard `ReadableStream` into a web `Response`:
+SSE is unauthenticated by default in browsers (`EventSource` cannot set headers). Guard the _stream
+creation_ — a route under an auth layout — and treat the connection itself as public once open.
 
-```ts
+---
+
+## 2. Readable streams
+
+```ts title="src/routes/export.get.ts"
 import { t } from "@taserjs/router";
 import { pipe } from "@taserjs/router/stream";
 
-export default t.get("/stream").handler(() => {
+export default t.get("/export").handler(async ({ ctx }) => {
+  const rows = ctx.db.reports.streamAll();
+
   const stream = new ReadableStream({
-    start(controller) {
-      controller.enqueue(new TextEncoder().encode("chunk 1\n"));
-      controller.enqueue(new TextEncoder().encode("chunk 2\n"));
+    async start(controller) {
+      const encoder = new TextEncoder();
+      for await (const row of rows) {
+        controller.enqueue(encoder.encode(`${row.id},${row.title}\n`));
+      }
       controller.close();
     },
   });
 
-  return pipe(stream, {
-    headers: { "Content-Type": "text/plain; charset=utf-8" },
-  });
+  return pipe(stream, { headers: { "Content-Type": "text/csv; charset=utf-8" } });
 });
 ```
 
-## Binary Buffers (`buffer`)
+---
 
-Return an `ArrayBuffer` or `Uint8Array` as a binary web response (defaults to `application/octet-stream`):
+## 3. Buffers and blobs
 
 ```ts
-import { t } from "@taserjs/router";
-import { buffer } from "@taserjs/router/stream";
+import { blob, buffer } from "@taserjs/router/stream";
 
-export default t.get("/download/bin").handler(() => {
-  const data = new Uint8Array([0x89, 0x50, 0x4e, 0x47]); // PNG magic bytes
-  return buffer(data, {
-    headers: { "Content-Type": "image/png" },
-  });
+// Binary you already have in memory
+return buffer(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+  headers: { "Content-Type": "image/png" },
+});
+
+// Blob: content-type comes from blob.type unless you override it
+return blob(new Blob([csv], { type: "text/csv" }), {
+  headers: { "Content-Disposition": 'attachment; filename="report.csv"' },
 });
 ```
 
-## Blob Responses (`blob`)
+Set `Content-Disposition` explicitly for downloads; browsers otherwise try to render the payload.
 
-Wrap a `Blob` into a web response; automatically infers `Content-Type` from `blob.type`:
+---
 
-```ts
-import { t } from "@taserjs/router";
-import { blob } from "@taserjs/router/stream";
+## 4. Raw formatting
 
-export default t.get("/download/report").handler(() => {
-  const csvBlob = new Blob(["id,name\n1,Alice\n2,Bob"], { type: "text/csv" });
-  return blob(csvBlob, {
-    headers: { "Content-Disposition": 'attachment; filename="report.csv"' },
-  });
-});
-```
-
-## Formatting Raw SSE Lines (`formatSSE`)
-
-When constructing or buffering raw SSE payload chunks manually:
+`formatSSE()` encodes one message when you need to buffer or proxy frames yourself:
 
 ```ts
-import { formatSSE } from "@taserjs/router/stream";
-
-const formatted = formatSSE({
-  id: "42",
-  event: "update",
-  data: { status: "complete" },
-  retry: 5000,
-});
-// Outputs:
+formatSSE({ id: "42", event: "update", data: { status: "complete" }, retry: 5000 });
 // id: 42
 // event: update
 // retry: 5000
 // data: {"status":"complete"}
-// \n
 ```
+
+---
 
 ## Verify
 
-1. Test SSE streaming with curl:
-   ```bash
-   curl -N http://localhost:3000/events
-   ```
-2. Verify headers: `content-type: text/event-stream; charset=utf-8` and continuous event delivery.
-3. Test binary downloads:
-   ```bash
-   curl -i http://localhost:3000/download/report
-   ```
+1. `curl -N http://localhost:3000/events` shows frames arriving over time, then the stream closing.
+2. Response headers include `text/event-stream` and `no-transform`.
+3. Kill a client mid-stream and confirm the timer or cursor is released (log on `onAbort`).
+4. `curl -i` a download route and check `Content-Type` plus `Content-Disposition`.

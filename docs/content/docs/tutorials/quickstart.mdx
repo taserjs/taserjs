@@ -1,0 +1,178 @@
+---
+title: Quickstart
+description: "Scaffold a new Taser.js project with create-taserjs, explore the generated structure, and run your first hot-reloaded route in under two minutes."
+icon: Zap
+---
+
+import { Step, Steps } from "fumadocs-ui/components/steps";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { Callout } from "fumadocs-ui/components/callout";
+import { Files, Folder, File } from "@/components/files";
+
+In this tutorial, you will scaffold a new standalone Taser.js API, start the Vite dev server, and add your first typed endpoint.
+
+**Prerequisites:** Node.js `20.19.0+`, TypeScript `5.0+`, and `pnpm`, `npm`, `bun`, or `yarn`.
+
+---
+
+## 1. Create a New Project
+
+<Steps>
+  <Step>
+    ### Run `create-taserjs`
+
+    <Tabs items={["pnpm", "npm", "bun", "yarn"]} groupId="package-manager" persist>
+      <Tab value="pnpm">
+        ```bash
+        pnpm create taserjs@latest my-taser-api
+        ```
+      </Tab>
+      <Tab value="npm">
+        ```bash
+        npm create taserjs@latest my-taser-api
+        ```
+      </Tab>
+      <Tab value="bun">
+        ```bash
+        bun create taserjs@latest my-taser-api
+        ```
+      </Tab>
+      <Tab value="yarn">
+        ```bash
+        yarn create taserjs my-taser-api
+        ```
+      </Tab>
+    </Tabs>
+
+    <Callout type="info" title="Non-Interactive CI Mode">
+      Skip the prompts by passing flags directly:
+      ```bash
+      pnpm create taserjs@latest my-taser-api \
+        --framework none --preset node-server --validator zod -y
+      ```
+    </Callout>
+
+  </Step>
+
+  <Step>
+    ### Choose Your Stack
+
+    For this tutorial, pick:
+    1. **Base framework:** `API only` (standalone Taser.js server)
+    2. **Deployment:** `None` or `node-server`
+    3. **Schema Validator:** `Zod`
+    4. **Database / Logger / Agent Skill:** Optional (accept defaults or pick `None` to keep things minimal)
+
+    If you are integrating into an existing Vite, Next.js, TanStack Start, Express, or Fastify project instead, see the [Host Pass-Through](/docs/ecosystem/host-passthrough-migration) or [Fullstack](/docs/ecosystem/frameworks/tanstack-start) guides after finishing this lesson.
+
+  </Step>
+
+  <Step>
+    ### Start the Dev Server
+
+    <Tabs items={["pnpm", "npm", "bun", "yarn"]} groupId="package-manager" persist>
+      <Tab value="pnpm">
+        ```bash
+        cd my-taser-api
+        pnpm install
+        pnpm dev
+        ```
+      </Tab>
+      <Tab value="npm">
+        ```bash
+        cd my-taser-api
+        npm install
+        npm run dev
+        ```
+      </Tab>
+      <Tab value="bun">
+        ```bash
+        cd my-taser-api
+        bun install
+        bun dev
+        ```
+      </Tab>
+      <Tab value="yarn">
+        ```bash
+        cd my-taser-api
+        yarn install
+        yarn dev
+        ```
+      </Tab>
+    </Tabs>
+
+    Vite starts on `http://localhost:3000` (configured in the scaffolded template), watches `src/routes/`, and emits your compiled route manifest to `src/.taserjs/routes.gen.ts`.
+
+  </Step>
+</Steps>
+
+---
+
+## 2. Inspect the Generated Structure
+
+<Files>
+  <Folder name="src" defaultOpen>
+    <File name="taser.ts" />
+    <File name="context.ts" />
+    <Folder name="routes" defaultOpen>
+      <File name="$.ts" route="/*" />
+      <File name="index.get.ts" route="/" />
+      <File name="health.get.ts" route="/health" />
+    </Folder>
+    <Folder name=".taserjs" defaultOpen>
+      <File name="routes.gen.ts" />
+    </Folder>
+  </Folder>
+  <File name="package.json" />
+  <File name="tsconfig.json" />
+  <File name="vite.config.ts" />
+  <File name="taserjs.config.ts" />
+</Files>
+
+- **`src/taser.ts`** — Application definition (`defineTaser()`), where context and global error handlers are attached.
+- **`src/context.ts`** — Boot singletons and per-request context (`createContext()`).
+- **`src/routes/`** — Filesystem routes (`.get.ts`, `.post.ts`, …) and the root layout (`$.ts`).
+- **`src/.taserjs/routes.gen.ts`** — Generated runtime entry and the types behind your client. Never edit it; it is rebuilt on every dev start.
+- **Config files** — `taserjs.config.ts` points the CLI at `src/` (see [Config](/docs/reference/config)); the rest is the standard Vite + TypeScript setup.
+
+---
+
+## 3. Add Your First Route
+
+Create `src/routes/hello.get.ts`:
+
+```ts title="src/routes/hello.get.ts"
+import { t } from "@taserjs/router";
+import { json } from "@taserjs/router/reply";
+
+export default t.get("/hello").handler(() => {
+  return json({
+    message: "Hello from Taser.js!",
+    timestamp: new Date().toISOString(),
+  });
+});
+```
+
+Save the file, and Vite hot-reloads the route immediately. Test it:
+
+```bash
+curl http://localhost:3000/hello
+```
+
+```json
+{
+  "message": "Hello from Taser.js!",
+  "timestamp": "2026-08-25T00:00:00.000Z"
+}
+```
+
+<Callout type="info" title="Tip: Create an Empty File First">
+  While `pnpm dev` is running, creating an empty `src/routes/hello.get.ts` auto-scaffolds the
+  `t.get("/hello")` boilerplate for you.
+</Callout>
+
+---
+
+## Next Tutorial
+
+Now that your server is running, learn Taser.js's core superpower in **[Build a Protected API](/docs/tutorials/build-a-protected-api)**: cascading layout state, branch-scoped middleware, validated inputs, and end-to-end `@taserjs/client` inference.

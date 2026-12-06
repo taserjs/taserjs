@@ -1,0 +1,121 @@
+---
+title: Error Handling
+description: "Customize 422 ValidationError envelopes in middleware try/catch, and handle unhandled crashes and 404s with defineTaser().onError() and .notFound()."
+icon: Bug
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Taser.js separates **protocol/validation errors** (handled automatically or in middleware) from **unhandled runtime errors** (caught by `defineTaser().onError()`).
+
+Three of the options on this page — `.onError()`, `.notFound()`, and the `response.validate` flag — live on the application definition from [Application](/docs/guides/getting-started/application). This page covers how they behave.
+
+---
+
+## 1. Which Errors Reach `.onError()`?
+
+| Error                                    | Default Status    | Response body            | Reaches `.onError()`?       |
+| :--------------------------------------- | :---------------- | :----------------------- | :-------------------------- |
+| `ValidationError` (input schemas)        | `422`             | `{ "errors": [...] }`    | No (built-in JSON envelope) |
+| `ResponseValidationError` (`.returns()`) | `500`             | built-in JSON envelope   | No (built-in JSON envelope) |
+| `UnsupportedMediaTypeError`              | `415`             | built-in JSON envelope   | No (built-in JSON envelope) |
+| Thrown `Response`                        | As thrown         | as returned              | No (returned as-is)         |
+| Unhandled `Error` / domain exceptions    | `500` (or custom) | your `.onError()` output | **Yes**                     |
+
+---
+
+## 2. Customizing 422 Validation Envelopes
+
+The built-in envelope is minimal: `{ "errors": [...] }`, where `errors` is the raw Standard Schema
+issue list. Because `ValidationError` bypasses `.onError()`, catch it in a layout middleware with
+`try/catch` around `await next()` to reshape it:
+
+```ts title="src/routes/$.ts"
+import { t, ValidationError } from "@taserjs/router";
+import { json } from "@taserjs/router/reply";
+
+export default t.layout("/*").use(async ({ ctx }, next) => {
+  try {
+    return await next();
+  } catch (err) {
+    if (err instanceof ValidationError) {
+      return json(
+        {
+          code: "VALIDATION_ERROR",
+          requestId: ctx.requestId,
+          issues: err.issues.map((i) => ({ path: i.path, message: i.message })),
+        },
+        { status: 422 },
+      );
+    }
+    throw err;
+  }
+});
+```
+
+<Callout type="info" title="The code field is yours to define">
+  Taser.js does not emit a `code` field. The object above is the *custom* envelope this example
+  introduces; the default response body is `{ "errors": [...] }`. If you add this middleware, that
+  becomes your API's documented shape — update client types and tests to match.
+</Callout>
+
+---
+
+## 3. Global `.onError()` and `.notFound()`
+
+Configure `.onError((error, req) => Response)` and `.notFound(({ req }) => Response)` on `defineTaser()` in `src/taser.ts`:
+
+```ts title="src/taser.ts"
+import { defineTaser } from "@taserjs/router";
+import { internalServerError, notFound } from "@taserjs/router/reply";
+import { context } from "./context.js";
+
+export class DomainNotFoundError extends Error {}
+
+export default defineTaser()
+  .context(context)
+  .onError((error, req) => {
+    if (error instanceof DomainNotFoundError) {
+      return notFound({ message: error.message });
+    }
+
+    console.error(`[${req.method} ${req.path}]`, error);
+    return internalServerError({
+      message:
+        process.env.NODE_ENV === "production"
+          ? "Internal Server Error"
+          : error instanceof Error
+            ? error.message
+            : String(error),
+    });
+  })
+  .notFound(({ req }) => {
+    return notFound({ message: `No route for ${req.method} ${req.path}` });
+  });
+```
+
+<Callout type="info" title="Handler Signature">
+  `.onError((error, req) => Response)` receives `TaserRequest` (`method`, `path`, `params`,
+  `query`, `headers`, `url`, `raw`), not the full `ctx` facet.
+
+`error` is typed `unknown`, because anything can be thrown. Narrow it with `instanceof` before
+reading `.message`; under `strict`, bare `error.message` is a type error.
+
+</Callout>
+
+---
+
+## Next Guides
+
+<Card
+  title="Response"
+  href="/docs/guides/responses/response"
+  description="Return the right status from the happy path with reply helpers and .returns() contracts."
+/>
+
+<Card
+  title="Application"
+  href="/docs/guides/getting-started/application"
+  description="Where .onError() and .notFound() are attached to defineTaser()."
+/>

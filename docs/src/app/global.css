@@ -324,6 +324,13 @@ html > body[data-scroll-locked] {
   min-width: min-content;
 }
 
+/* Let the highlighted block fill the panel instead of hugging its longest line. */
+.hero-code-block figure,
+.hero-code-block figure > div,
+.hero-code-block pre {
+  width: 100%;
+}
+
 .hero-code-block .shiki {
   background: transparent !important;
 }

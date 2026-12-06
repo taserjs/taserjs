@@ -1,0 +1,159 @@
+---
+title: Response
+description: "Return data from a handler: reply helpers, streaming and SSE payloads, the cookie jar, and compile-time .returns() contracts."
+icon: Send
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+Every Taser.js handler returns a standard Web `Response`. Tree-shakeable helpers under `@taserjs/router/reply` and `@taserjs/router/stream` make that concise while preserving exact status literals — which is what lets `.returns()` and `@taserjs/client` infer precise payloads.
+
+This page covers what a handler sends back. Transforming a response _after_ it leaves a handler is covered in [Onion Transforms](/docs/guides/responses/onion-transforms).
+
+---
+
+## 1. Reply Helpers (`@taserjs/router/reply`)
+
+Import only the helpers you need:
+
+```ts title="src/routes/items/$id.get.ts"
+import { t } from "@taserjs/router";
+import { json, ok, created, noContent, notFound, redirect } from "@taserjs/router/reply";
+
+export default t.get("/items/:id").handler(async ({ ctx, req }) => {
+  const item = await ctx.db.findItem(req.params.id);
+  if (!item) return notFound({ message: "Item not found" }); // 404
+  return ok(item); // 200 JSON
+});
+```
+
+Common helpers include:
+
+- **Content:** `json(data, init?)`, `text(str, init?)`, `html(str, init?)`, `noContent(init?)` (204), `redirect(url, status?)`
+- **Status JSON shortcuts:** `ok` (200), `created` (201), `accepted` (202), `badRequest` (400), `unauthorized` (401), `forbidden` (403), `notFound` (404), `methodNotAllowed` (405), `conflict` (409), `payloadTooLarge` (413), `unsupportedMediaType` (415), `unprocessable` (422), `tooManyRequests` (429), `internalServerError` (500)
+
+The 422 helper is named `unprocessable` — there is no `unprocessableEntity` export. See the [router reference](/docs/reference/router-api#tree-shakeable-reply-helpers-taserjsrouterreply) for full signatures.
+
+---
+
+## 2. Streaming, Binary & SSE (`@taserjs/router/stream`)
+
+Use edge-compatible stream helpers for non-JSON payloads:
+
+```ts title="src/routes/events.get.ts"
+import { t } from "@taserjs/router";
+import { sse } from "@taserjs/router/stream";
+
+export default t.get("/events").handler(() => {
+  return sse(async (stream) => {
+    await stream.write({ event: "connected", data: { ok: true } });
+  });
+});
+```
+
+Other helpers in `@taserjs/router/stream`: `pipe(readableStream, init?)`, `buffer(uint8Array, init?)`, and `blob(blob, init?)`.
+
+---
+
+## 3. Cookie Jar (`@taserjs/router/middleware/cookie`)
+
+Cookies are opt-in via the `cookie()` middleware, which uses `next.provide({ cookies })` to inject a `TaserCookieJar` and flush `Set-Cookie` headers onto the outgoing `Response`:
+
+```ts title="src/routes/$.ts"
+import { t } from "@taserjs/router";
+import { cookie } from "@taserjs/router/middleware/cookie";
+
+export default t.layout("/*").use(
+  cookie({
+    secret: process.env.COOKIE_SECRET!, // Enables signed cookies
+  }),
+);
+```
+
+```ts title="src/routes/theme.post.ts"
+import { t } from "@taserjs/router";
+import { ok } from "@taserjs/router/reply";
+import { z } from "zod";
+
+export default t
+  .post("/theme")
+  .body(z.object({ theme: z.enum(["light", "dark"]) }))
+  .handler(({ req, cookies }) => {
+    cookies.set("theme", req.body.theme, { httpOnly: true, sameSite: "lax", path: "/" });
+    return ok({ theme: req.body.theme });
+  });
+```
+
+<Callout type="info" title="Signed Cookies">
+  Use `cookies.setSigned(name, value, opts)` and `await cookies.getSigned(name)` for tamper-proof
+  cookies (e.g., session IDs) when `secret` is configured.
+</Callout>
+
+---
+
+## 4. Enforcing Return Shapes (`.returns()`)
+
+Chain `.returns({ [status]: Schema })` to make TypeScript check exactly what each status code returns:
+
+```ts title="src/routes/profile.get.ts"
+import { t } from "@taserjs/router";
+import { json, notFound } from "@taserjs/router/reply";
+import { z } from "zod";
+
+const ProfileSchema = z.object({
+  id: z.string(),
+  email: z.string().email(),
+});
+
+export default t
+  .get("/profile")
+  .returns({
+    200: ProfileSchema,
+    404: z.object({ message: z.string() }),
+  })
+  .handler(async ({ ctx, state }) => {
+    const user = await ctx.db.findUser(state.userId);
+    if (!user) return notFound({ message: "Profile not found" });
+
+    // TypeScript checks that this matches ProfileSchema
+    return json({ id: user.id, email: user.email });
+  });
+```
+
+Compile-time checking is always active for every `.returns()` contract. Runtime validation is a
+separate, narrower safety net with this exact rule:
+
+```text
+validate  ⇔  the route declares .returns()
+          ∧  NODE_ENV !== "production"
+          ∧  response.validate !== false
+```
+
+In other words: **on by default in development and staging, always off in production**, and only
+for routes that opted into `.returns()`. Production is a hard gate in the runtime — setting
+`validate: true` there has no effect.
+
+To silence it in development or staging, turn it off explicitly:
+
+```ts title="src/taser.ts"
+import { defineTaser } from "@taserjs/router";
+import { context } from "./context.js";
+
+export default defineTaser({
+  response: { validate: false },
+}).context(context);
+```
+
+A failed check raises `ResponseValidationError`, answered with a built-in **500** envelope that
+bypasses `.onError()` — see [Error Handling](/docs/guides/responses/error-handling).
+
+<Callout type="info" title="How this reaches the client">
+  When `.returns()` is present, `@taserjs/client` uses those schemas as the authoritative response
+  types for `res.json()`. Without it, the client infers types from the handler's return values.
+</Callout>
+
+---
+
+## Next
+
+Transform a response on its way out — see [Onion Transforms](/docs/guides/responses/onion-transforms).

@@ -1,0 +1,92 @@
+---
+title: Config
+description: "Reference for taserjs.config.ts, the taser generate CLI, and CI typecheck workflows."
+icon: Settings
+---
+
+import { TypeTable } from "@/components/type-table";
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+`taserjs.config.ts` tells Taser.js where your application lives on disk. The CLI reads it, and the bundler plugins (`@taserjs/plugin/vite`, `/next`, `/nitro`) read the same file so route discovery behaves identically in dev, build, and CI.
+
+---
+
+## 1. Resolution Order
+
+The first match wins:
+
+1. `--config <path>` passed to `taser generate`
+2. `taserjs.config.{ts,js,mjs,cjs}` in the project root
+3. Built-in defaults
+
+```ts title="taserjs.config.ts"
+import { defineConfig } from "@taserjs/cli";
+
+export default defineConfig({
+  serverDir: "src",
+  routesDir: "routes",
+  outputDir: ".taserjs",
+  app: "taser.ts",
+});
+```
+
+---
+
+## 2. Options
+
+| Option      | Type     | Default      | Description                                                                                                                                                             |
+| :---------- | :------- | :----------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `serverDir` | `string` | `"src"`      | Directory that contains your server code. The generated entry is written inside it, so `tsconfig.json` with `"include": ["src/**/*"]` picks up its types automatically. |
+| `routesDir` | `string` | `"routes"`   | Route directory, relative to `serverDir`. Files here map to HTTP endpoints and layouts.                                                                                 |
+| `outputDir` | `string` | `".taserjs"` | Where `routes.gen.ts` is written, relative to `serverDir`. Add it to `.gitignore`; it is rebuilt on every dev start.                                                    |
+| `app`       | `string` | `"taser.ts"` | The application definition file, relative to `serverDir`. This is the module that default-exports `defineTaser(...)`.                                                   |
+
+All four are resolved relative to `serverDir` except `serverDir` itself, which is relative to the project root.
+
+---
+
+## 3. `taser generate`
+
+Scans route files and writes `routes.gen.ts` without starting a bundler. Use it in CI, or when your editor needs types before `pnpm dev` runs.
+
+```bash
+taser generate [--config <path>] [--watch]
+```
+
+<TypeTable
+  type={{
+    "--config / -c": {
+      description: "Path to taserjs.config.ts (or .js/.mjs/.cjs).",
+      type: "string",
+    },
+    "--watch / -w": {
+      description:
+        "Watch the routes directory and regenerate on change. Also scaffolds starter boilerplate into newly created empty route files.",
+      type: "boolean",
+      default: "false",
+    },
+  }}
+/>
+
+<Callout type="info" title="Scaffolding follows watch mode">
+  `taser generate --watch` fills in empty route files with the matching `t.<verb>("...")` boilerplate,
+  so creating an empty file is enough to get a valid route. Without `--watch` the CLI only reports
+  mismatches between a file's location and its literal path string.
+</Callout>
+
+---
+
+## 4. CI Typecheck
+
+`routes.gen.ts` is generated, so a clean checkout does not have it. Run `taser generate` before `tsc`:
+
+```json title="package.json"
+{
+  "scripts": {
+    "typecheck": "taser generate && tsc --noEmit"
+  }
+}
+```
+
+Pair it with `vitest run` for a full CI gate — see [Testing](/docs/guides/deployment-and-testing/testing).

@@ -1,0 +1,97 @@
+---
+title: Scaffolding
+description: "Every create-taserjs flag: framework, template, deployment preset, host pass-through, validator, database, logger, and agent skill."
+icon: PackagePlus
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+`create-taserjs` scaffolds a project from a framework base, then layers on a deployment preset, an optional host pass-through entry, and optional database and logger addons. Everything the interactive prompt asks for can be passed as a flag, which is required for CI and useful for reproducible bugs.
+
+```bash
+pnpm create taserjs@latest my-app --framework none --preset node-server --validator zod -y
+```
+
+---
+
+## 1. Flags
+
+| Flag                | Values                                                                                             | Default                     | Description                                                                                            |
+| :------------------ | :------------------------------------------------------------------------------------------------- | :-------------------------- | :----------------------------------------------------------------------------------------------------- |
+| `--framework`, `-f` | `none`, `vite`, `nextjs`, `nuxt`, `sveltekit`, `react-router`, `tanstack-start`, `tanstack-router` | prompted                    | Base project. `none` is a standalone API.                                                              |
+| `--template`, `-t`  | `react`, `vue`, `svelte`, `solid`, `preact`                                                        | prompted                    | UI template, only for `--framework vite`. The scaffolder appends `-ts` to the create-vite template id. |
+| `--preset`, `-p`    | `none`, `node-server`, `cloudflare-module`, `vercel`, `netlify`, `aws-lambda`, or any Nitro preset | `node-server`               | Nitro deployment target. `none` skips Nitro entirely and builds with plain Vite.                       |
+| `--host`            | `none`, `express`, `fastify`, `hono`, `elysia`                                                     | `none`                      | Generates a host pass-through entry next to an existing server. API-only and Vite projects only.       |
+| `--validator`, `-v` | `zod`, `valibot`, `arktype`, `none`                                                                | `zod`                       | Standard Schema validator added to the scaffold, plus a sample schema.                                 |
+| `--db`              | `drizzle`, `prisma`, `kysely`, `none`                                                              | `none`                      | Database addon. Writes a client module and a starter schema, and wires it into `createContext()` boot. |
+| `--driver`          | `sqlite`, `postgres`, `mysql`                                                                      | driver for the selected ORM | Database driver used by the `--db` addon. Required when `--db` is not `none`.                          |
+| `--logger`, `-l`    | `pino`, `winston`, `none`                                                                          | `none`                      | Logger addon, wired into `ctx.logger` in boot context.                                                 |
+| `--skill`           | boolean                                                                                            | `true`                      | Install the Taser.js agent skill with the `skills` CLI. Pass `--no-skill` to skip.                     |
+| `--skip-install`    | boolean                                                                                            | `false`                     | Skip dependency installation. Does not skip the agent skill.                                           |
+| `--yes`, `-y`       | boolean                                                                                            | `false`                     | Accept defaults for anything not passed explicitly.                                                    |
+
+---
+
+## 2. Recipe: Minimal API
+
+```bash
+pnpm create taserjs@latest orders-api \
+  --framework none \
+  --preset node-server \
+  --validator zod \
+  --db postgres \
+  --logger pino \
+  -y
+```
+
+This produces `src/taser.ts`, `src/context.ts` with `db` and `logger` already in boot context, `src/routes/` with a root layout and health route, and a `taserjs.config.ts`.
+
+---
+
+## 3. Recipe: Fullstack with a Database
+
+```bash
+pnpm create taserjs@latest shop \
+  --framework nextjs \
+  --validator zod \
+  --db drizzle \
+  --driver postgres \
+  -y
+```
+
+The API mounts at `/api` through `@taserjs/plugin/next`; the Drizzle client and schema land in the server directory and are attached in boot context, so handlers read them as `ctx.db`.
+
+<Callout type="info" title="Addons are plain files">
+  The `--db` and `--logger` addons generate ordinary source files — an ORM client, a schema, and a
+  boot binding. They are a starting point, not a runtime dependency; delete or replace them freely.
+</Callout>
+
+---
+
+## 4. Recipe: Adopting Alongside an Existing Server
+
+```bash
+pnpm create taserjs@latest api \
+  --framework none \
+  --host express \
+  --preset node-server \
+  -y
+```
+
+This writes `src/server.node.ts` and wires unmatched requests to your existing Express app. See [Host Pass-Through](/docs/ecosystem/host-passthrough-migration) for the migration playbook.
+
+---
+
+## 5. CI Mode
+
+`--yes` never blocks, but a flag left out still falls back to a default rather than prompting. Pin every flag you care about so a scaffold stays reproducible:
+
+```bash
+pnpm create taserjs@latest "$PROJECT" \
+  --framework "${FRAMEWORK:-none}" \
+  --preset "${PRESET:-node-server}" \
+  --validator "${VALIDATOR:-zod}" \
+  --db none --logger none --no-skill -y
+```
+
+Scaffold in CI, then run `taser generate && tsc --noEmit` to prove the generated project typechecks. See [CI Typecheck](/docs/reference/config#4-ci-typecheck).

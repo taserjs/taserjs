@@ -1,0 +1,215 @@
+---
+title: API Design
+description: "Design resourceful REST URLs, keep handlers thin by moving guards into atomic middleware, and know when extraction has gone too far."
+icon: Ruler
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Route shape is a filesystem decision in Taser.js, so a sloppy URL becomes a sloppy file tree and the
+reverse. Run this design pass **before** you create the first file: what the URL names, what each layer
+owns, and when splitting stops helping.
+
+---
+
+## 1. Decide Which Layer Owns What
+
+Place every piece of logic in exactly one layer. A handler with five `if` statements about _who is
+calling_ has its guards in the wrong place.
+
+| Layer          | Lives in                            | Owns                                                                                       | Leaves out                                |
+| :------------- | :---------------------------------- | :----------------------------------------------------------------------------------------- | :---------------------------------------- |
+| **Route**      | `routes/**/*.<verb>.ts`             | Validating input, calling a service, choosing a status                                     | Auth decisions, multi-step domain rules   |
+| **Middleware** | inline `.use(...)` or `middleware/` | One request-lifecycle decision: authenticate, authorize, load a parent, parse shared input | Domain rules that make sense outside HTTP |
+| **Service**    | `services/`                         | Domain logic and queries over clients from `ctx`                                           | Reading `req`, building `Response`s       |
+| **Context**    | `context.ts`                        | Boot singletons, per-request metadata                                                      | Anything branch-specific                  |
+
+When a rule does not obviously belong to a row, ask which layer can test it without a request. That is
+where it goes.
+
+---
+
+## 2. Name Resources, Not Operations
+
+The URL is a noun and the method is the verb. That rule settles most naming arguments and makes the
+typed client read like data (`api.admin.reports._id.$patch(...)`).
+
+- Plural collections: `/reports`, `/sessions`, `/users`.
+- Lowercase kebab-case: `/audit-events`.
+- Item under collection: `/reports/:id`. Not `/report/:id`, not `/reports/:id/detail`.
+- Nest for ownership, two levels at most: `/users/:id/sessions`. Deeper means promote the child to a
+  top-level resource.
+- Filters, sorting, and pagination are query parameters: `/reports?status=draft&page=2`.
+- IDs are opaque. Validate the shape; never infer authority from the value.
+
+| Operation                | Endpoint                     | Status                                                             |
+| :----------------------- | :--------------------------- | :----------------------------------------------------------------- |
+| List                     | `GET /reports`               | `200`                                                              |
+| Create                   | `POST /reports`              | `201` (add `Location` yourself — `created()` sets only the status) |
+| Read                     | `GET /reports/:id`           | `200` / `404`                                                      |
+| Replace / partial update | `PUT` / `PATCH /reports/:id` | `200` / `404`                                                      |
+| Delete                   | `DELETE /reports/:id`        | `204` / `404`                                                      |
+| Owned sub-resource       | `GET /reports/:id/downloads` | `200`                                                              |
+
+`POST /createReport`, `GET /getUser?id=1`, and `POST /users/:id/delete` each break the rule. When an
+operation genuinely is not CRUD — publish, retry, rotate — model the **effect** as a sub-resource first
+(`POST /reports/:id/publications`) and reach for a verb segment only when the domain has no noun for it.
+
+Map the URL straight onto files, one endpoint per file:
+
+```text
+src/routes/
+├── admin.ts                    /admin/*          role + storage, mounted once
+└── admin/
+    ├── reports.get.ts          GET /admin/reports
+    ├── reports.post.ts         POST /admin/reports
+    └── reports/
+        ├── $id.get.ts          GET /admin/reports/:id
+        ├── $id.patch.ts        PATCH /admin/reports/:id
+        └── $id.delete.ts       DELETE /admin/reports/:id
+```
+
+See [File Conventions](/docs/reference/file-conventions) for every filename form.
+
+---
+
+## 3. Move Guards Into Middleware
+
+A pre-check is middleware. Keep each one **atomic**: one decision, one short-circuit reply, one value
+forwarded downstream.
+
+```ts title="src/routes/admin/reports.post.ts"
+import { t } from "@taserjs/router";
+import { created } from "@taserjs/router/reply";
+import { z } from "zod";
+
+import { requirePaidPlan } from "../../middleware/plan.js";
+import { createReport } from "../../services/reports.js";
+
+export default t
+  .post("/admin/reports")
+  .use(requirePaidPlan) // request pre-check, this endpoint only
+  .body(z.object({ title: z.string().min(3), format: z.enum(["csv", "pdf"]).default("pdf") }))
+  .handler(async ({ req, ctx, state, storage }) => {
+    // `state.user` came from admin.ts; `storage` was provided by a middleware above
+    const report = await createReport(storage, ctx.requestId, req.body);
+    return created(
+      { ...report, createdBy: state.user.id },
+      {
+        headers: { Location: `/admin/reports/${report.id}` },
+      },
+    );
+  });
+```
+
+The handler is four lines: no token parsing, no `if` on roles, no direct storage calls. Each of those
+decisions lives in a named layer above it.
+
+`.use()` must come **before** `.body()`, `.params()`, `.query()`, and `.returns()` — the builder type
+locks `.use()` out once a schema is attached. Write the chain in that order and `tsc` enforces the rest.
+
+| Situation                                           | Use                                                     |
+| :-------------------------------------------------- | :------------------------------------------------------ |
+| One endpoint needs the check                        | An inline `.use(async (args, next) => …)` on that route |
+| Two endpoints need the same security-relevant check | A `middleware()` unit in `middleware/`                  |
+| Every endpoint in a branch needs it                 | A layout — `admin.ts`, mounted once                     |
+| The rule is domain logic, not access                | A service function                                      |
+
+<Callout type="info" title="A guard that reads a route param must declare it">
+  `middleware("/admin/*", …)` is typed against the layout branch, where `req.params` holds only
+  `_splat`. A guard that loads `/admin/reports/:id` declares the param itself with
+  `.params(z.object({ id: z.string().uuid() }))`, or asserts the route schema already provides it via
+  `.requires<{ params: { id: string } }>()`. See
+  [Middlewares](/docs/guides/pipeline/middlewares#6-keeping-middleware-atomic).
+</Callout>
+
+<Callout type="info" title="Cascade what you learned, do not re-verify it">
+  A layout or guard forwards facts with `next({ user })`, arriving as `state.user`. Handlers read
+  `state.user` rather than re-parsing the token, and TypeScript knows the value exists because the
+  guard on the branch declared it.
+
+Live objects and helpers travel through `next.provide({ storage })`, arriving as top-level handler
+arguments instead of on serializable `state`. See
+[Cascading Types](/docs/guides/data-flow/cascading-types).
+
+</Callout>
+
+---
+
+## 4. Place Layouts, Pathless Groups, and Breakouts
+
+Three tools, three distinct triggers:
+
+| Trigger                                            | Tool                                                                   |
+| :------------------------------------------------- | :--------------------------------------------------------------------- |
+| A whole URL prefix shares a check or `state`       | Branch layout — `admin.ts` (`t.layout("/admin/*")`)                    |
+| Routes share a guard but no URL prefix             | Pathless group — `_authenticated.ts` (`t.layout("/_authenticated/*")`) |
+| One endpoint under a guarded prefix must stay open | Breakout — underscore the **directory** whose layout you skip          |
+
+The breakout underscore goes on the segment whose layout you skip, and the URL keeps its text:
+
+```ts title="src/routes/admin_/health.get.ts"
+import { t } from "@taserjs/router";
+import { ok } from "@taserjs/router/reply";
+
+// Runs without the admin.ts guard, still answering at /admin/health
+export default t.get("/admin/health").handler(() => ok({ status: "ok" }));
+```
+
+Putting the underscore on a **route filename** instead (`admin/health_.get.ts`) targets a `health`
+layout, which does not exist — the route keeps every ancestor layout and the breakout silently does
+nothing. That failure is quiet, so verify it: regenerate and read the route's `layouts` array in
+`routes.gen.ts`. A breakout that works shows the skipped layout missing from that list.
+
+---
+
+## 5. Stop Splitting at the Right Point
+
+Abstraction costs a read every time someone opens the code. Four single-line middlewares in front of a
+handler scatter "is this endpoint protected?" across four files, which is worse than one slightly long
+handler that answers plainly.
+
+Working budget:
+
+- **First occurrence** — inline it. No file, no export.
+- **Second occurrence** — extract only if the logic is security-relevant (auth, ownership, tenancy,
+  limits). Divergent copies of a security check are a vulnerability, not a style problem.
+- **Third occurrence** — extract. The rule has proven itself shared and its shape is known.
+
+Smells that extraction went too far:
+
+- A file exporting one function, named after the file.
+- A middleware whose only job is setting a boolean that a later middleware reads.
+- A schema module exactly one route imports.
+- A `utils/` folder with one export.
+- A pathless group containing one route.
+
+Two of those in one branch means collapse back. The finished test is a read, not a count: open any route
+and its layout and you should be able to answer **who may call this, what is validated, and what it
+writes** without opening a third file.
+
+---
+
+## 6. Review the Plan
+
+Check the design before writing handlers:
+
+- [ ] Every URL is a plural noun collection plus `/:id`, with no verbs.
+- [ ] Filters and pagination are query parameters, not path segments.
+- [ ] Each guard appears once, at the layout or middleware that owns it.
+- [ ] Every route calls a service or one middleware-provided facet; no handler reads auth twice.
+- [ ] Status codes follow the resource: `201` create, `204` delete, `404` missing, `409` conflict,
+      `422` rejected.
+- [ ] Public exceptions are explicit breakouts, not a weakened guard.
+- [ ] Nothing is split for a single caller.
+
+---
+
+## Next
+
+- [Routing](/docs/guides/getting-started/routing) — create each endpoint.
+- [Layouts](/docs/guides/pipeline/layouts) — branch, pathless, and breakout placement in detail.
+- [Middlewares](/docs/guides/pipeline/middlewares) — author and scope reusable guards.
+- [Helper Extraction](/docs/guides/data-flow/helper-extraction) — keep handlers thin without
+  over-splitting.

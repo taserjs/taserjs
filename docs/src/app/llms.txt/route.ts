@@ -80,7 +80,27 @@ await api.users._id.$get({ param: { id: "..." } });
 ## Reply Helpers
 From \`@taserjs/router/reply\`:
 - \`json\`, \`ok\`, \`created\`, \`accepted\`, \`noContent\`, \`text\`, \`html\`, \`redirect\`
-- \`badRequest\`, \`unauthorized\`, \`forbidden\`, \`notFound\`, \`methodNotAllowed\`, \`conflict\`, \`payloadTooLarge\`, \`unprocessable\`, \`tooManyRequests\`, \`internalServerError\`
+- \`badRequest\`, \`unauthorized\`, \`forbidden\`, \`notFound\`, \`methodNotAllowed\`, \`conflict\`, \`payloadTooLarge\`, \`unsupportedMediaType\`, \`unprocessable\`, \`tooManyRequests\`, \`internalServerError\`
+- The 422 helper is \`unprocessable\`; there is no \`unprocessableEntity\` export.
+
+## Multi-Method Routes
+- \`t.any(path, methods)\` -> \`.any.ts\` file, matches an explicit verb list (webhooks).
+- \`t.all(path)\` -> \`.all.ts\` file, matches every verb (subtree fallback).
+
+## Scaffolding
+\`pnpm create taserjs@latest my-app --framework none --preset node-server --validator zod -y\`
+- \`--framework\`: none | vite | nextjs | nuxt | sveltekit | react-router | tanstack-start | tanstack-router
+- \`--preset\`: none (no Nitro) | node-server | cloudflare-module | vercel | netlify | aws-lambda
+- \`--host\`: express | fastify | hono | elysia | none
+- \`--db\` + \`--driver\`: drizzle | prisma | kysely + sqlite | postgres | mysql
+- \`--logger\`: pino | winston | none. Also \`--template\`, \`--skill\`/\`--no-skill\`, \`--skip-install\`, \`-y\`.
+
+## Testing
+\`\`\`ts
+import { app } from "../.taserjs/routes.gen.js";
+const res = await app.request("/health");
+\`\`\`
+- Swap boot services: \`createTaserApp(routeManifest, defineTaser().context(createContext({ boot: () => ({ db: stub }) })))\`.
 
 ## Generate
 - Dev/build: \`@taserjs/plugin\` regenerates \`routes.gen.ts\`
@@ -93,9 +113,65 @@ From \`@taserjs/router/reply\`:
 
 export function GET() {
   const fumadocsIndex = llms(source).index();
-  return new Response(`${LLM_SUMMARY_HEADER}\n${fumadocsIndex}`, {
+  return new Response(`${LLM_SUMMARY_HEADER}\n${collapseFolderLabels(fumadocsIndex)}`, {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
     },
   });
+}
+
+/**
+ * Two shapes render a label twice in the generated index:
+ *
+ * 1. A separator followed by a folder of the same name:
+ *
+ *        - **Ecosystem**
+ *        - Ecosystem
+ *          - [Scaffolding](...)
+ *
+ * 2. A folder whose only child is a page of the same name, which happens when a
+ *    one-page group is titled after its page:
+ *
+ *        - Typed Client
+ *          - [Typed Client](...)
+ *
+ * Both are collapsed to a single heading. The folder's `meta.json` title is the
+ * intentional label; the repetition adds nothing for a reader or a model.
+ */
+function collapseFolderLabels(index: string): string {
+  const lines = index.split("\n");
+  const out: string[] = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const folder = lines[i].match(/^- (.+)$/);
+    const child = lines[i + 1]?.match(/^  - \[(.+?)\]/);
+    const nextIsIndented = /^  - /.test(lines[i + 1] ?? "");
+
+    // Shape 1: separator + same-named folder.
+    const separator = lines[i].match(/^- \*\*(.+?)\*\*$/);
+    if (separator && folder && separator[1].trim() === folder[1].trim()) {
+      out.push(lines[i]);
+      i += 1;
+      continue;
+    }
+
+    // Shape 2: folder whose only child repeats its name. The folder line carries no
+    // information, so drop it and let the page sit directly under the section header.
+    if (
+      folder &&
+      child &&
+      !folder[1].startsWith("**") &&
+      folder[1].trim() === child[1].trim() &&
+      nextIsIndented &&
+      !/^  - /.test(lines[i + 2] ?? "")
+    ) {
+      out.push(lines[i + 1].replace(/^ {2}/, ""));
+      i += 1;
+      continue;
+    }
+
+    out.push(lines[i]);
+  }
+
+  return out.join("\n");
 }

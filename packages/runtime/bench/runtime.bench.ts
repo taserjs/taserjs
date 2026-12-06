@@ -1,4 +1,4 @@
-import { bench, describe } from "vitest";
+import { describe, test } from "vitest";
 
 import { loadBuiltCreateTaserApp } from "./load-runtime.ts";
 import { createBenchCases } from "./scenarios.ts";
@@ -25,8 +25,13 @@ for (const benchCase of cases) {
 for (const [group, groupCases] of casesByGroup) {
   describe(group, () => {
     for (const { name, taser, hono } of groupCases) {
-      bench(`Taser: ${name}`, async () => void (await taser()), BENCH_OPTIONS);
-      bench(`Hono: ${name}`, async () => void (await hono()), BENCH_OPTIONS);
+      test(name, async ({ bench }) => {
+        await bench.compare(
+          bench(`Taser: ${name}`, async () => void (await taser())),
+          bench(`Hono: ${name}`, async () => void (await hono())),
+          BENCH_OPTIONS,
+        );
+      });
     }
   });
 }

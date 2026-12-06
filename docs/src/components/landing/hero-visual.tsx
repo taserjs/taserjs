@@ -14,7 +14,7 @@ export function HeroVisual() {
       <div className="landing-float relative min-w-0 w-full">
         <HeroCode />
         <div className="absolute -right-3 -bottom-3 rounded-lg border border-fd-border bg-fd-background px-3 py-1.5 text-xs font-medium shadow-md md:-right-4 md:-bottom-4">
-          <span className="landing-text-gradient-cool">E2E Type Safe</span>
+          <span className="landing-text-gradient-cool">Compiled to Hono</span>
         </div>
       </div>
     </div>

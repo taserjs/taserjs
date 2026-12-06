@@ -1,4 +1,4 @@
-import { Braces, FileCode2, Layers, Plug, Sparkles, Waypoints } from "lucide-react";
+import { Braces, Layers, Plug, ShieldCheck, Sparkles, Waypoints } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { FeatureCard } from "./feature-card";
@@ -6,48 +6,60 @@ import type { IconTone } from "./feature-card";
 import { SectionAccent, SectionHeader } from "./section-header";
 import { SectionSeparator } from "./section-separator";
 
-const features: { icon: ReactNode; title: string; description: string; iconTone: IconTone }[] = [
-  {
-    icon: <FileCode2 />,
-    title: "File-Based Routing",
-    description:
-      "Drop .get.ts and .post.ts files to create typed endpoints automatically with zero manual route tables.",
-    iconTone: "violet",
-  },
+const features: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  iconTone: IconTone;
+  href: string;
+}[] = [
   {
     icon: <Braces />,
-    title: "Cascading State",
+    title: "Cascading Filesystem Types",
     description:
-      "Middleware state flows through directory layouts into the state facet with zero type assertions.",
-    iconTone: "sky",
-  },
-  {
-    icon: <Plug />,
-    title: "Framework Agnostic",
-    description:
-      "Mount on Express, Hono, Fastify, or plain Node with a single portable router definition.",
-    iconTone: "orange",
+      "Directory layouts cascade typed state and validated inputs down the route tree with zero casts or global Variables generics.",
+    iconTone: "violet",
+    href: "/docs/guides/pipeline/layouts",
   },
   {
     icon: <Layers />,
-    title: "Standard Schema",
+    title: "Dual-Layer Context & Services",
     description:
-      "Validate query, params, headers, and body with Zod, ArkType, Valibot, or any Standard Schema validator.",
-    iconTone: "indigo",
+      "Separate boot/request dependencies in createContext() from dynamic middleware-injected services like cookies.",
+    iconTone: "sky",
+    href: "/docs/guides/data-flow/cascading-types",
+  },
+  {
+    icon: <ShieldCheck />,
+    title: "Branch-Scoped Protection",
+    description:
+      "Bind reusable middleware to a URL branch so tsc rejects mis-mounted guards at build time.",
+    iconTone: "orange",
+    href: "/docs/guides/pipeline/middlewares",
   },
   {
     icon: <Sparkles />,
-    title: "Vite HMR & Virtual Modules",
+    title: "Onion Response Transforms",
     description:
-      "Vite plugin (@taserjs/plugin) regenerates routes.gen.ts with instant HMR and ambient TypeScript types.",
+      "Wrap or mutate outgoing responses in middleware, use tree-shakeable reply helpers, or adapt Hono middleware with t.hono().",
     iconTone: "rose",
+    href: "/docs/guides/responses/onion-transforms",
   },
   {
     icon: <Waypoints />,
-    title: "Zero-Drift Typed Client",
+    title: "Zero-Codegen RPC Client",
     description:
-      "Import AppManifest from src/.taserjs/routes.gen.ts and call endpoints with createClient from @taserjs/client.",
+      "Autocomplete routes, inputs, and response payloads directly from AppManifest without OpenAPI codegen.",
     iconTone: "emerald",
+    href: "/docs/guides/client/typed-client",
+  },
+  {
+    icon: <Plug />,
+    title: "Adopt Without Rewriting",
+    description:
+      "Run standalone via Vite/Nitro, embed in Next.js or TanStack Start, or mount in front of Express and Fastify.",
+    iconTone: "indigo",
+    href: "/docs/ecosystem/host-passthrough-migration",
   },
 ];
 
@@ -59,14 +71,13 @@ export function FeaturesSection() {
         <SectionHeader
           align="center"
           className="mb-10"
-          eyebrow="Features"
+          eyebrow="Core Capabilities"
           title={
             <>
-              Built for teams that refuse to{" "}
-              <SectionAccent>compromise on type safety</SectionAccent>
+              Everything you need to ship <SectionAccent>type-safe Hono APIs</SectionAccent>
             </>
           }
-          description="Taser.js types the full request lifecycle from file route discovery down to typed client generation."
+          description="Standard Schema validation (Zod, Valibot, ArkType), built-in security middlewares, and full-stack inference from routes/ to client."
         />
 
         <div className="landing-animate-in landing-delay-2 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -77,7 +88,7 @@ export function FeaturesSection() {
               title={feature.title}
               description={feature.description}
               iconTone={feature.iconTone}
-              href="/docs"
+              href={feature.href}
             />
           ))}
         </div>

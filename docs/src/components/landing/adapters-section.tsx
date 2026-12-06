@@ -1,9 +1,6 @@
 import {
   Box,
   Braces,
-  Cloud,
-  Cpu,
-  Globe,
   Hexagon,
   Layers,
   MoreHorizontal,
@@ -31,84 +28,63 @@ const integrations: {
     description: "Virtual route modules, routes.gen.ts, and instant HMR via @taserjs/plugin/vite.",
     icon: <Zap />,
     iconTone: "amber",
-    href: "/docs/plugins/vite",
+    href: "/docs/reference/plugin",
   },
   {
     name: "TanStack Start",
     description: "Fullstack React apps with TanStack Router loaders & Query.",
     icon: <Layers />,
     iconTone: "orange",
-    href: "/docs/fullstack/tanstack-start",
+    href: "/docs/ecosystem/frameworks/tanstack-start",
   },
   {
     name: "Next.js",
     description: "Embed inside App Router with @taserjs/plugin/next.",
     icon: <Layers />,
     iconTone: "violet",
-    href: "/docs/fullstack/nextjs",
+    href: "/docs/ecosystem/frameworks/nextjs",
   },
   {
     name: "Nuxt",
     description: "Mount under /api as a Nitro server route in Nuxt 4.",
     icon: <Layers />,
     iconTone: "emerald",
-    href: "/docs/fullstack/nuxt",
+    href: "/docs/ecosystem/frameworks/nuxt",
   },
   {
     name: "SvelteKit",
     description: "Forward /api to Taser.js from a +server.ts endpoint.",
     icon: <Layers />,
     iconTone: "rose",
-    href: "/docs/fullstack/sveltekit",
+    href: "/docs/ecosystem/frameworks/sveltekit",
   },
   {
     name: "React Router",
     description: "Serve the API from a resource route in framework mode.",
     icon: <Layers />,
     iconTone: "cyan",
-    href: "/docs/fullstack/react-router",
+    href: "/docs/ecosystem/frameworks/react-router",
   },
   {
-    name: "Nitro Module",
-    description: "Universal server engine for edge, serverless, and cloud.",
+    name: "Nitro & Deployment Presets",
+    description: "Cloudflare Workers, Vercel, Node, Docker, Bun, and AWS Lambda from one build.",
     icon: <Workflow />,
     iconTone: "indigo",
-    href: "/docs/plugins/nitro",
+    href: "/docs/guides/deployment-and-testing/deployment",
   },
   {
     name: "Standalone API",
     description: "High-throughput, zero-host API built on web standards.",
     icon: <Box />,
     iconTone: "sky",
-    href: "/docs/frameworks/standalone",
+    href: "/docs/tutorials/quickstart",
   },
   {
-    name: "Web Standard Hosts",
-    description: "Pass-through for Hono, Elysia, HatTip, and Web Fetch.",
-    icon: <Globe />,
-    iconTone: "emerald",
-    href: "/docs/frameworks/fetch-native",
-  },
-  {
-    name: "Express",
-    description: "Layer file routing onto existing Express servers.",
+    name: "Existing Server Pass-Through",
+    description: "Keep Express, Fastify, Hono, or Elysia running behind new file routes.",
     icon: <Server />,
     iconTone: "sky",
-    href: "/docs/frameworks/express",
-  },
-  {
-    name: "Fastify",
-    description: "Coexist with Fastify plugins and lifecycle hooks.",
-    icon: <Cpu />,
-    iconTone: "cyan",
-    href: "/docs/frameworks/fastify",
-  },
-  {
-    name: "Deployment Presets",
-    description: "Cloudflare Workers, Vercel, Node, Docker, Bun, and AWS Lambda.",
-    icon: <Cloud />,
-    iconTone: "rose",
-    href: "/docs/deployments",
+    href: "/docs/ecosystem/host-passthrough-migration",
   },
 ];
 
@@ -194,7 +170,7 @@ export function AdaptersSection() {
               title={library.name}
               description={library.description}
               iconTone={library.iconTone}
-              href="/docs/validation/standard-schema"
+              href="/docs/guides/pipeline/validation"
             />
           ))}
         </div>

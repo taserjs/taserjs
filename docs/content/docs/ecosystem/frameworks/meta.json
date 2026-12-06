@@ -1,0 +1,4 @@
+{
+  "title": "Frameworks",
+  "pages": ["tanstack-start", "nextjs", "nuxt", "sveltekit", "react-router"]
+}

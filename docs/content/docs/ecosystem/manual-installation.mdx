@@ -1,0 +1,312 @@
+---
+title: Manual Installation
+description: "Add Taser.js to an existing project by hand: install the packages, wire the Vite plugin, configure TypeScript, and run your first route."
+icon: PackagePlus
+---
+
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { Step, Steps } from "fumadocs-ui/components/steps";
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+The [Quickstart](/docs/tutorials/quickstart) uses `create-taserjs` to generate a project. Use this page
+when you already have a codebase and want to add Taser.js to it, or when you want to understand every
+file the scaffolder writes.
+
+Taser.js is a Vite plugin at its core. It turns a `src/routes/` directory into a generated manifest,
+which compiles into a standard Hono app. Nitro and the fullstack framework plugins are optional layers
+on top.
+
+---
+
+## 1. Core Installation
+
+<Steps>
+  <Step>
+    ### Install dependencies
+
+    You need the router at runtime, the Vite plugin and CLI at build time, and a Standard Schema
+    validator of your choice. `srvx` and `hono` come in as dependencies of `@taserjs/runtime` — you do
+    not install them directly.
+
+    <Tabs items={["pnpm", "npm", "bun", "yarn"]} groupId="package-manager">
+      <Tab value="pnpm">
+        ```bash
+        pnpm add @taserjs/router @taserjs/runtime zod
+        pnpm add -D @taserjs/cli @taserjs/plugin vite typescript
+        ```
+      </Tab>
+      <Tab value="npm">
+        ```bash
+        npm install @taserjs/router @taserjs/runtime zod
+        npm install -D @taserjs/cli @taserjs/plugin vite typescript
+        ```
+      </Tab>
+      <Tab value="bun">
+        ```bash
+        bun add @taserjs/router @taserjs/runtime zod
+        bun add -d @taserjs/cli @taserjs/plugin vite typescript
+        ```
+      </Tab>
+      <Tab value="yarn">
+        ```bash
+        yarn add @taserjs/router @taserjs/runtime zod
+        yarn add -D @taserjs/cli @taserjs/plugin vite typescript
+        ```
+      </Tab>
+    </Tabs>
+
+    Add `@taserjs/client` too if a frontend in the same repo will call this API with the typed client.
+
+  </Step>
+
+  <Step>
+    ### Configure `package.json`
+
+    `type: "module"` is required: the generated manifest uses ESM and the runtime is ESM-only. The
+    `pretypecheck` hook regenerates the manifest so a clean checkout typechecks without starting the
+    dev server first.
+
+    ```json title="package.json"
+    {
+      "type": "module",
+      "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "start": "node dist/serve.mjs",
+        "pretypecheck": "taser generate",
+        "typecheck": "tsc --noEmit -p tsconfig.json"
+      }
+    }
+    ```
+
+    The `start` script points at the serve shim the plugin emits during `vite build`. If you deploy
+    through Nitro or a fullstack framework instead, that platform owns the entry point and `start` is
+    unnecessary.
+
+  </Step>
+
+  <Step>
+    ### Configure TypeScript
+
+    The generated manifest augments `@taserjs/router` ambiently. That only works when the generated
+    file is part of your TypeScript program, so `src/.taserjs/**/*` must be included — either
+    explicitly, or via a `src/**/*` glob that covers it.
+
+    ```json title="tsconfig.json"
+    {
+      "compilerOptions": {
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "strict": true,
+        "skipLibCheck": true,
+        "isolatedModules": true,
+        "noEmit": true
+      },
+      "include": ["src/**/*", "src/.taserjs/**/*", "taserjs.config.ts", "vite.config.ts"]
+    }
+    ```
+
+    <Callout type="warn" title="A narrow include silently breaks type inference">
+      If `routes.gen.ts` falls outside `include`, `ctx` and `state` degrade to `{}` and every
+      `ctx.db` or `state.user` access becomes `Property does not exist on type '{}'`. See
+      [Troubleshooting](/docs/reference/troubleshooting).
+    </Callout>
+
+  </Step>
+
+  <Step>
+    ### Configure `vite.config.ts`
+
+    ```ts title="vite.config.ts"
+    import { defineConfig } from "vite";
+    import { taser } from "@taserjs/plugin/vite";
+
+    export default defineConfig({
+      plugins: [taser()],
+    });
+    ```
+
+    In dev the plugin installs middleware on the Vite server and watches `src/routes/`. In build it
+    emits the app plus the `serve.mjs` shim.
+
+  </Step>
+
+  <Step>
+    ### Create `taserjs.config.ts`
+
+    This file tells the CLI and the bundler plugins where your code lives, so route discovery behaves
+    identically in dev, build, and CI.
+
+    ```ts title="taserjs.config.ts"
+    import { defineConfig } from "@taserjs/cli";
+
+    export default defineConfig({
+      serverDir: "src",
+      routesDir: "routes",
+      outputDir: ".taserjs",
+      app: "taser.ts",
+    });
+    ```
+
+    If your API lives somewhere else, change `serverDir` here rather than in plugin options. See
+    [Config](/docs/reference/config) for the full option list.
+
+  </Step>
+
+  <Step>
+    ### Create the context
+
+    ```ts title="src/context.ts"
+    import { createContext } from "@taserjs/router";
+
+    export const context = createContext({
+      boot: () => ({
+        logger: console,
+      }),
+      request: () => ({
+        requestId: crypto.randomUUID(),
+      }),
+    });
+    ```
+
+    `boot` runs once at startup and holds long-lived singletons. `request` runs per request and holds
+    request-scoped metadata.
+
+  </Step>
+
+  <Step>
+    ### Create the application definition
+
+    ```ts title="src/taser.ts"
+    import { defineTaser } from "@taserjs/router";
+
+    import { context } from "./context.js";
+
+    export default defineTaser().context(context);
+    ```
+
+    This file must default-export `defineTaser()`. It is deliberately uninstantiated: it imports no
+    routes, so it is safe to load from tests and tooling.
+
+  </Step>
+
+  <Step>
+    ### Add your first route
+
+    ```ts title="src/routes/index.get.ts"
+    import { t } from "@taserjs/router";
+    import { json } from "@taserjs/router/reply";
+
+    export default t.get("/").handler(({ ctx }) => {
+      return json({ message: "Welcome to Taser.js!", requestId: ctx.requestId });
+    });
+    ```
+
+    Start the dev server and the manifest is generated on the fly:
+
+    ```bash
+    pnpm dev
+    curl http://localhost:3000/
+    ```
+
+    Run `pnpm exec taser generate` once if your editor needs the manifest before `pnpm dev` starts.
+
+  </Step>
+</Steps>
+
+---
+
+## 2. Adding Nitro for Multi-Cloud Deployment
+
+Nitro is optional. Without it, `vite build` produces a Node server you run with `node dist/serve.mjs`.
+With it, the same code compiles to Cloudflare Workers, Vercel, Netlify, AWS Lambda, Bun, Deno, or a
+containerized Node server with no application changes.
+
+<Steps>
+  <Step>
+    ### Install Nitro
+
+    ```bash
+    pnpm add -D nitro
+    ```
+
+    The full preset list and per-platform recipes are in [Deployment](/docs/guides/deployment-and-testing/deployment).
+
+  </Step>
+
+  <Step>
+    ### Chain the Nitro plugin
+
+    ```ts title="vite.config.ts"
+    import { defineConfig } from "vite";
+    import { nitro } from "nitro/vite";
+    import { taser } from "@taserjs/plugin/vite";
+
+    export default defineConfig({
+      plugins: [taser(), nitro()],
+    });
+    ```
+
+    Order matters: `taser()` must come before `nitro()` so Nitro receives the compiled app as its
+    handler.
+
+  </Step>
+
+  <Step>
+    ### Choose a preset
+
+    ```ts title="nitro.config.ts"
+    import { defineConfig } from "nitro/config";
+
+    export default defineConfig({
+      preset: "cloudflare-module",
+    });
+    ```
+
+    You can also override per build without editing the file: `NITRO_PRESET=node-server pnpm build`.
+
+  </Step>
+</Steps>
+
+---
+
+## 3. Replacing an Existing Server
+
+If you already have an Express, Fastify, Hono, or Elysia app, you do not need to migrate it in one go.
+Add a host entry and Taser.js will serve the routes it matches while forwarding everything else to your
+existing server:
+
+- **`src/server.node.ts`** for Node HTTP hosts (Express, Fastify)
+- **`src/server.ts`** for Web Fetch hosts (Hono, Elysia, plain `fetch`)
+
+The plugin detects either file automatically. The incremental migration playbook, including an
+Express-to-Taser concept table, is in [Host Pass-Through](/docs/ecosystem/host-passthrough-migration).
+
+<Callout type="info" title="Node hosts cannot target edge runtimes">
+  Express and Fastify depend on Node HTTP APIs and will not run on `cloudflare-module`. Use
+  `node-server`, or a Fetch-native host, for edge targets.
+</Callout>
+
+---
+
+## Next Steps
+
+<Cards>
+  <Card
+    title="Routing"
+    href="/docs/guides/getting-started/routing"
+    description="File naming, verb suffixes, dynamic params, and multi-method routes."
+  />
+  <Card
+    title="Config Reference"
+    href="/docs/reference/config"
+    description="Every taserjs.config.ts option plus the CI typecheck workflow."
+  />
+  <Card
+    title="Deployment"
+    href="/docs/guides/deployment-and-testing/deployment"
+    description="Nitro presets and platform recipes for every supported runtime."
+  />
+</Cards>

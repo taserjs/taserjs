@@ -38,11 +38,12 @@ export interface TaserCookieJar {
 export interface CookieJarConfig {
   readonly secret: CookieSecret | undefined;
   readonly writeDefaults: CookieOptions;
+  readonly hasWriteDefaults: boolean;
 }
 
 export function resolveCookieJarConfig(options: CookieJarOptions = {}): CookieJarConfig {
   const { secret, ...writeDefaults } = options;
-  return { secret, writeDefaults };
+  return { secret, writeDefaults, hasWriteDefaults: Object.keys(writeDefaults).length > 0 };
 }
 
 const COOKIE_NAME_PREFIXES = { secure: "__Secure-", host: "__Host-" } as const;
@@ -58,15 +59,15 @@ function isBufferSource(value: CookieSecret | CookieOptions): value is BufferSou
   return typeof value === "object" && "byteLength" in value;
 }
 
-function appendSetCookies(res: Response, cookies: readonly string[]): Response {
-  const append = (target: Response) => {
-    for (const cookie of cookies) {
-      target.headers.append("set-cookie", cookie);
-    }
-  };
+function appendCookieHeaders(target: Response, cookies: readonly string[]): void {
+  for (let i = 0; i < cookies.length; i++) {
+    target.headers.append("set-cookie", cookies[i]!);
+  }
+}
 
+function appendSetCookies(res: Response, cookies: readonly string[]): Response {
   try {
-    append(res);
+    appendCookieHeaders(res, cookies);
     return res;
   } catch (error) {
     // `Response.redirect()` and `fetch()` results have immutable headers. The guard throws on the
@@ -80,7 +81,7 @@ function appendSetCookies(res: Response, cookies: readonly string[]): Response {
         )[key];
       }
     }
-    append(rebuilt);
+    appendCookieHeaders(rebuilt, cookies);
     return rebuilt;
   }
 }
@@ -91,23 +92,34 @@ function appendSetCookies(res: Response, cookies: readonly string[]): Response {
  * reading `c.res` or assigning it forces Hono to build and clone a `Response`.
  */
 export class CookieJar implements TaserCookieJar {
-  readonly #requestHeaders: Headers;
-  readonly #config: CookieJarConfig;
-  #requestCookies: Cookie | undefined;
-  #pending: string[] = [];
+  readonly _requestHeaders: Headers;
+  readonly _config: CookieJarConfig;
+  _cookieHeader: string | null | undefined = undefined;
+  _requestCookies: Cookie | undefined = undefined;
+  _pending: string[] | undefined = undefined;
 
   constructor(requestHeaders: Headers, config: CookieJarConfig) {
-    this.#requestHeaders = requestHeaders;
-    this.#config = config;
+    this._requestHeaders = requestHeaders;
+    this._config = config;
   }
 
   get(name: string, prefixOptions?: CookiePrefixOptions): string | undefined;
   get(): Cookie;
   get(name?: string, prefixOptions?: CookiePrefixOptions): string | Cookie | undefined {
-    const requestCookies = this.#parseRequestCookies();
     if (typeof name === "string") {
-      return requestCookies[prefixedName(name, prefixOptions)];
+      if (this._requestCookies === undefined) {
+        const header = this._readCookieHeader();
+        if (!header) {
+          this._requestCookies = NO_REQUEST_COOKIES;
+          return undefined;
+        }
+        const key = prefixedName(name, prefixOptions);
+        const parsed = parse(header, key);
+        return Object.hasOwn(parsed, key) ? parsed[key] : undefined;
+      }
+      return this._requestCookies[prefixedName(name, prefixOptions)];
     }
+    const requestCookies = this._parseRequestCookies();
     return Object.assign(Object.create(null), requestCookies) as Cookie;
   }
 
@@ -122,19 +134,19 @@ export class CookieJar implements TaserCookieJar {
     maybeSecret?: CookieSecret,
     prefixOptions?: CookiePrefixOptions,
   ): Promise<string | SignedCookie | undefined | false> {
-    const requestCookieHeader = this.#requestHeaders.get("cookie");
+    const requestCookieHeader = this._requestHeaders.get("cookie");
 
     const readsOneCookie =
       typeof nameOrSecret === "string" &&
-      (maybeSecret !== undefined || this.#config.secret !== undefined);
+      (maybeSecret !== undefined || this._config.secret !== undefined);
     if (readsOneCookie) {
       if (!requestCookieHeader) return undefined;
-      const secret = maybeSecret ?? this.#config.secret!;
+      const secret = maybeSecret ?? this._config.secret!;
       const key = prefixedName(nameOrSecret, prefixOptions);
       return (await parseSigned(requestCookieHeader, secret, key))[key];
     }
 
-    const secret = (nameOrSecret as CookieSecret | undefined) ?? this.#config.secret;
+    const secret = (nameOrSecret as CookieSecret | undefined) ?? this._config.secret;
     if (!secret) {
       throw new Error("Secret is required to read signed cookies");
     }
@@ -142,7 +154,7 @@ export class CookieJar implements TaserCookieJar {
   }
 
   set(name: string, value: string, opt?: CookieOptions): this {
-    this.#pending.push(generateCookie(name, value, this.#withWriteDefaults(opt)));
+    (this._pending ??= []).push(generateCookie(name, value, this._withWriteDefaults(opt)));
     return this;
   }
 
@@ -159,7 +171,7 @@ export class CookieJar implements TaserCookieJar {
       secret = secretOrOpt;
       options = opt;
     } else {
-      secret = this.#config.secret;
+      secret = this._config.secret;
       options = secretOrOpt;
     }
 
@@ -167,23 +179,25 @@ export class CookieJar implements TaserCookieJar {
       throw new Error("Secret is required to set signed cookies");
     }
 
-    this.#pending.push(
-      await generateSignedCookie(name, value, secret, this.#withWriteDefaults(options)),
+    (this._pending ??= []).push(
+      await generateSignedCookie(name, value, secret, this._withWriteDefaults(options)),
     );
     return this;
   }
 
   delete(name: string, opt?: CookieOptions): string | undefined {
-    const options = this.#withWriteDefaults(opt);
+    const options = this._withWriteDefaults(opt);
     const previousValue = this.get(name, options.prefix);
-    this.#pending.push(generateCookie(name, "", { ...options, maxAge: 0 }));
+    (this._pending ??= []).push(generateCookie(name, "", { ...options, maxAge: 0 }));
     return previousValue;
   }
 
   /** Appends queued cookies to `res`. Queued cookies are consumed, so a second flush is a no-op. */
   flush<TRes extends Response | MiddlewareResponse<any, any>>(res: TRes): TRes {
-    if (this.#pending.length === 0) return res;
-    return appendSetCookies(res as Response, this.#drainPending()) as unknown as TRes;
+    const pending = this._pending;
+    if (!pending || pending.length === 0) return res;
+    this._pending = undefined;
+    return appendSetCookies(res as Response, pending) as unknown as TRes;
   }
 
   /**
@@ -191,26 +205,31 @@ export class CookieJar implements TaserCookieJar {
    * context, so queued cookies are handed to it there. Only runs on the error path.
    */
   queueOn(honoContext: Context): void {
-    for (const cookie of this.#drainPending()) {
+    const pending = this._pending;
+    if (!pending || pending.length === 0) return;
+    this._pending = undefined;
+    for (const cookie of pending) {
       honoContext.header("Set-Cookie", cookie, { append: true });
     }
   }
 
-  #drainPending(): string[] {
-    const cookies = this.#pending;
-    this.#pending = [];
-    return cookies;
-  }
-
-  #parseRequestCookies(): Cookie {
-    if (this.#requestCookies === undefined) {
-      const header = this.#requestHeaders.get("cookie");
-      this.#requestCookies = header ? parse(header) : NO_REQUEST_COOKIES;
+  _readCookieHeader(): string | null {
+    if (this._cookieHeader === undefined) {
+      this._cookieHeader = this._requestHeaders.get("cookie");
     }
-    return this.#requestCookies;
+    return this._cookieHeader;
   }
 
-  #withWriteDefaults(opt: CookieOptions | undefined): CookieOptions {
-    return opt ? { ...this.#config.writeDefaults, ...opt } : this.#config.writeDefaults;
+  _parseRequestCookies(): Cookie {
+    if (this._requestCookies === undefined) {
+      const header = this._readCookieHeader();
+      this._requestCookies = header ? parse(header) : NO_REQUEST_COOKIES;
+    }
+    return this._requestCookies;
+  }
+
+  _withWriteDefaults(opt: CookieOptions | undefined): CookieOptions {
+    if (!this._config.hasWriteDefaults) return opt ?? this._config.writeDefaults;
+    return opt ? { ...this._config.writeDefaults, ...opt } : this._config.writeDefaults;
   }
 }

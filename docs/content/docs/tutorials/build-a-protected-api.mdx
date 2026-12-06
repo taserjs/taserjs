@@ -1,0 +1,227 @@
+---
+title: Build a Protected API
+description: "End-to-end tutorial: wire boot and request context, cascade auth state through a folder layout, guard a branch with scoped middleware, validate inputs, and call the API with @taserjs/client."
+icon: ShieldCheck
+---
+
+import { Step, Steps } from "fumadocs-ui/components/steps";
+import { Callout } from "fumadocs-ui/components/callout";
+
+In this tutorial, you will build a `/admin/reports` endpoint using the four core Taser.js patterns together:
+
+1. **Dual-layer `createContext()`** for shared services and per-request metadata
+2. **A cascading layout (`src/routes/admin.ts`)** that authenticates and injects `state.user`
+3. **A branch-scoped middleware (`middleware("/admin/*", ...)`)** enforced by TypeScript
+4. **A validated route** consumed end-to-end by **`@taserjs/client`**
+
+**Prerequisites:** Complete the [Quickstart](/docs/tutorials/quickstart) project with Zod enabled (`pnpm dev` running).
+
+---
+
+<Steps>
+  <Step>
+    ## Configure Boot & Request Context
+
+    Open `src/context.ts` and define a boot-time `verifyUser` service alongside a per-request `requestId`. Boot properties run once at startup; request properties run on every incoming request.
+
+    ```ts title="src/context.ts"
+    import { createContext } from "@taserjs/router";
+
+    const users = new Map([
+      ["token-alice", { id: "usr_1", email: "alice@acme.dev", isActive: true, tier: "pro" as const }],
+      ["token-bob", { id: "usr_2", email: "bob@acme.dev", isActive: false, tier: "free" as const }],
+    ]);
+
+    export const context = createContext({
+      boot: () => ({
+        db: {
+          verifyUser: async (authHeader: string | null) => {
+            const token = authHeader?.replace(/^Bearer\s+/i, "") ?? "";
+            return users.get(token) ?? null;
+          },
+        },
+      }),
+      request: () => ({
+        requestId: crypto.randomUUID(),
+      }),
+    });
+    ```
+
+    Make sure `src/taser.ts` attaches `context` to `defineTaser()` (standard ESM TypeScript projects use `.js` extensions in relative imports):
+
+    ```ts title="src/taser.ts"
+    import { defineTaser } from "@taserjs/router";
+    import { context } from "./context.js";
+
+    export default defineTaser().context(context);
+    ```
+
+  </Step>
+
+  <Step>
+    ## Add a Cascading Auth Layout
+
+    Any non-verb file in `src/routes/` acts as a **layout** for its matching URL subtree (`$.ts` is the root `/*` layout, while `admin.ts` wraps `/admin/*`). Create `src/routes/admin.ts` to protect every route under `/admin/*`:
+
+    ```ts title="src/routes/admin.ts"
+    import { t } from "@taserjs/router";
+    import { unauthorized } from "@taserjs/router/reply";
+
+    export default t.layout("/admin/*").use(async ({ ctx, req }, next) => {
+      const user = await ctx.db.verifyUser(req.headers.get("authorization"));
+      if (!user) {
+        return unauthorized({ message: "Missing or invalid bearer token" });
+      }
+
+      // Calling `return next({ user })` forwards the request downstream,
+      // merges `user` into `state` for /admin/* children, and returns the Response.
+      return next({ user });
+    });
+    ```
+
+    <Callout type="info" title="How ctx and state are typed without imports">
+      While `pnpm dev` is running, `src/.taserjs/routes.gen.ts` augments `@taserjs/router` ambiently
+      so `ctx.db` and `state.user` are inferred automatically in every route and layout file.
+    </Callout>
+
+  </Step>
+
+  <Step>
+    ## Create a Branch-Scoped Middleware
+
+    Next, create a reusable middleware bound specifically to the `"/admin/*"` layout branch. Because it is scoped to that branch, it can safely read `state.user` set by `src/routes/admin.ts`, and TypeScript will forbid mounting it on any route outside `/admin/*`.
+
+    ```ts title="src/middleware/require-active.ts"
+    import { middleware } from "@taserjs/router";
+    import { forbidden } from "@taserjs/router/reply";
+
+    export const requireActiveUser = middleware("/admin/*", async ({ state }, next) => {
+      if (!state.user.isActive) {
+        return forbidden({ message: "Account suspended" });
+      }
+
+      return next({ userTier: state.user.tier });
+    });
+    ```
+
+    <Callout type="warn" title="Use the layout ID, including `/*`">
+      The branch string must match a key of the generated `LayoutTree` exactly — `"/admin/*"`, not
+      `"/admin"`. Those keys are the same strings you pass to `t.layout()`.
+    </Callout>
+
+  </Step>
+
+  <Step>
+    ## Create the Validated Route Handler
+
+    Create `src/routes/admin/reports.post.ts`. Notice how `.use(requireActiveUser)` comes *before* `.body(...)`. Taser's builder enforces that middleware runs before input validation, and both `state.user` and `state.userTier` flow cleanly into `.handler()`.
+
+    ```ts title="src/routes/admin/reports.post.ts"
+    import { t } from "@taserjs/router";
+    import { created } from "@taserjs/router/reply";
+    import { z } from "zod";
+    import { requireActiveUser } from "../../middleware/require-active.js";
+
+    export default t
+      .post("/admin/reports")
+      .use(requireActiveUser)
+      .body(
+        z.object({
+          title: z.string().min(3),
+          format: z.enum(["csv", "pdf"]).default("pdf"),
+        }),
+      )
+      .handler(({ req, ctx, state }) => {
+        return created({
+          id: crypto.randomUUID(),
+          requestId: ctx.requestId,
+          createdBy: state.user.email,
+          tier: state.userTier,
+          title: req.body.title,
+          format: req.body.format,
+        });
+      });
+    ```
+
+    Test the protection and validation from your terminal:
+
+    ```bash
+    # 1. No token -> 401 from src/routes/admin.ts
+    curl -i -X POST http://localhost:3000/admin/reports
+
+    # 2. Suspended user -> 403 from requireActiveUser
+    curl -i -X POST http://localhost:3000/admin/reports \
+      -H "Authorization: Bearer token-bob" \
+      -H "Content-Type: application/json" \
+      -d '{"title":"Q4 Metrics"}'
+
+    # 3. Active user -> 201 Created
+    curl -i -X POST http://localhost:3000/admin/reports \
+      -H "Authorization: Bearer token-alice" \
+      -H "Content-Type: application/json" \
+      -d '{"title":"Q4 Metrics"}'
+    ```
+
+  </Step>
+
+  <Step>
+    ## Call It with `@taserjs/client`
+
+    Install `@taserjs/client` if it isn't already in `package.json` (`pnpm add @taserjs/client`), then create `src/client-demo.ts`:
+
+    ```ts title="src/client-demo.ts"
+    import { createClient } from "@taserjs/client";
+    import type { AppManifest } from "./.taserjs/routes.gen.js";
+
+    const api = createClient<AppManifest>({
+      baseUrl: "http://localhost:3000",
+      headers: { Authorization: "Bearer token-alice" },
+    });
+
+    export async function createReport() {
+      const res = await api.admin.reports.$post({
+        body: { title: "Q4 Metrics", format: "csv" },
+      });
+
+      if (!res.ok) {
+        throw new Error(`Request failed: ${res.status}`);
+      }
+
+      const data = await res.json();
+      //    ^? { id: string; requestId: string; createdBy: string; tier: "pro" | "free"; title: string; format: "csv" | "pdf" }
+      return data;
+    }
+
+    createReport().then(console.log);
+    ```
+
+    Run it (with `pnpm dev` still running in another terminal):
+
+    ```bash
+    pnpm dlx tsx src/client-demo.ts
+    ```
+
+    No OpenAPI codegen or manual DTOs needed. Changing `reports.post.ts` immediately updates `data`'s inferred type.
+
+  </Step>
+
+  <Step>
+    ## Verify Compile-Time Guardrails
+
+    Run a full manifest + TypeScript check:
+
+    ```bash
+    pnpm exec taser generate && pnpm exec tsc --noEmit
+    ```
+
+    If someone accidentally mounts `requireActiveUser` on a public route (such as `t.get("/hello").use(requireActiveUser)`), `tsc --noEmit` reports that the route is outside the `"/admin/*"` layout branch and fails the build.
+
+  </Step>
+</Steps>
+
+---
+
+## Where to Go Next
+
+- **Understand the Mental Model:** Read [Architecture & Request Lifecycle](/docs/how-it-works/architecture) and [Type-Safety Model](/docs/how-it-works/type-safety-model).
+- **Go Deeper with Guides:** Explore [Cascading Layouts](/docs/guides/pipeline/layouts), [Context & Injected Services](/docs/guides/data-flow/cascading-types), and [Onion Response Transforms](/docs/guides/responses/onion-transforms).

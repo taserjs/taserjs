@@ -1,0 +1,76 @@
+---
+title: Request Lifecycle
+description: "The compiled onion pipeline every request runs through, and the four handler facets (req, ctx, state, services) that replace a single flattened context object."
+icon: Workflow
+---
+
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+Every HTTP request flows through a deterministic, compiled onion pipeline. The order is fixed at build time, so there is no middleware array to get wrong at runtime.
+
+---
+
+## 1. The Pipeline
+
+<RequestFlowDiagram />
+
+1. **Platform Dispatch** — Whether hosted standalone (Vite + Nitro), inside a fullstack framework (Next.js, TanStack Start, Nuxt, SvelteKit, React Router), or via host pass-through (Express, Fastify, Hono), incoming requests enter `app.fetch(request)`.
+2. **Context Initialization** — Taser evaluates the `request` hook from `createContext()` for per-request metadata (such as `requestId`) and merges it with `boot` singletons (such as `db` and `logger`) created once at startup.
+3. **Cascading Layout Pipeline** — Layouts execute from outermost (`src/routes/$.ts`) to innermost (`src/routes/admin.ts`, `src/routes/admin/_auth.ts`). Each layout can short-circuit with a `Response`, transform the downstream `Response` via `await next()`, or forward typed data (`next({ user })`) and services (`next.provide({ cookies })`).
+4. **Input Validation** — Before the terminal handler runs, `req.params`, `req.query`, and `req.body` are validated against their Standard Schema contracts. Failures raise `ValidationError` (built-in **422** response), bypassing `defineTaser().onError()`. To customise the envelope, catch `ValidationError` in middleware `try/catch`.
+5. **Handler Execution** — The terminal `.handler()` runs with facet-split arguments and returns a Web `Response`, usually via `@taserjs/router/reply` or `@taserjs/router/stream`.
+6. **Response Contract Verification** — At compile time TypeScript verifies returned payloads against `.returns()`. When runtime validation is enabled, Taser.js also validates outgoing bodies in development and raises `ResponseValidationError` (**500**) on mismatch.
+
+---
+
+## 2. The 4-Way Handler Facets
+
+Instead of stuffing everything onto a single `c` or `req` object, Taser.js splits handler arguments into four orthogonal facets:
+
+| Facet             | Source                                    | Lifetime              | Typical Contents                                                                         |
+| :---------------- | :---------------------------------------- | :-------------------- | :--------------------------------------------------------------------------------------- |
+| **`req`**         | Incoming HTTP request + schemas           | Per-request           | Validated `params`, `query`, `body`; raw `headers`, `method`, `url`, `raw`               |
+| **`ctx`**         | `createContext()` in `src/context.ts`     | Boot + per-request    | Global singletons (`db`, `redis`, `logger`) and universal request metadata (`requestId`) |
+| **`state`**       | `next({ ... })` in layouts and middleware | Cascading per-request | Serializable request-scoped data (`user`, `session`, `tenantId`, `userTier`)             |
+| **`...services`** | `next.provide({ ... })` in middleware     | Cascading per-request | Dynamic helpers and service instances (`cookies` from `cookie()`)                        |
+
+```ts title="src/routes/admin/reports.post.ts"
+export default t.post("/admin/reports").handler(({ req, ctx, state, cookies }) => {
+  // req     -> validated against .body()
+  // ctx     -> from createContext()
+  // state   -> injected by src/routes/admin.ts
+  // cookies -> provided by cookie()
+});
+```
+
+### Why Separate `ctx`, `state`, and `next.provide`?
+
+Each facet answers a different question, and mixing them is what causes the `req.user as User` casts Taser.js removes:
+
+- **`ctx`** — infrastructure that exists on _every_ route regardless of URL branch: database pools, loggers, correlation IDs.
+- **`state`** — data that only exists _after_ a branch layout or guard succeeds. `state.user` is only in scope under `/admin/*`, and that is enforced by the type system rather than by convention.
+- **`next.provide`** — rich service objects or helpers (like a cookie jar) that shouldn't pollute the serializable `state` payload.
+
+---
+
+## 3. Where Each Facet Is Typed
+
+| Facet         | Typed by                                                 | Guide                                                                 |
+| :------------ | :------------------------------------------------------- | :-------------------------------------------------------------------- |
+| `req`         | The route's `.params()` / `.query()` / `.body()` schemas | [Input Validation](/docs/guides/pipeline/validation)                  |
+| `ctx`         | `createContext()` in `src/context.ts`                    | [Context & Injected Services](/docs/guides/data-flow/cascading-types) |
+| `state`       | An ancestor layout's `next({ ... })`                     | [Cascading Layouts](/docs/guides/pipeline/layouts)                    |
+| `...services` | A middleware's `next.provide({ ... })`                   | [Onion Transforms](/docs/guides/responses/onion-transforms)           |
+
+<Cards>
+  <Card
+    title="Architecture"
+    href="/docs/how-it-works/architecture"
+    description="How the definition and the generated entry fit together."
+  />
+  <Card
+    title="Cascading Layouts"
+    href="/docs/guides/pipeline/layouts"
+    description="Apply layout hierarchy, pathless layouts, and breakout routes in practice."
+  />
+</Cards>

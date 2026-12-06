@@ -3,3 +3,13 @@ packages:
   - "docs"
   - "examples/*"
   - "playground"
+
+catalog:
+  "@standard-schema/spec": ^1.1.0
+  "@types/node": ^26.6.11
+  hono: ^4.13.23
+  publint: ^0.3.25
+  tsdown: ^0.23.8
+  typescript: ~6.0.3
+  vite: ^8.4.1
+  vitest: ^5.1.2
