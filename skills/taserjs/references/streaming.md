@@ -44,18 +44,18 @@ export default t.get("/events").handler(() =>
 `sse()` sets `content-type: text/event-stream`, `cache-control: no-cache, no-transform`,
 `connection: keep-alive`, and `x-accel-buffering: no`.
 
-| Member | Signature | Purpose |
-| :--- | :--- | :--- |
-| `write(msg)` | `(message: SSEMessage \| string) => Promise<void>` | Send one event |
-| `close()` | `() => void` | End the stream cleanly |
-| `onAbort(fn)` | `(listener: () => void) => () => void` | Run on client disconnect |
-| `aborted` | `boolean` | Whether the client has gone |
+| Member        | Signature                                          | Purpose                     |
+| :------------ | :------------------------------------------------- | :-------------------------- |
+| `write(msg)`  | `(message: SSEMessage \| string) => Promise<void>` | Send one event              |
+| `close()`     | `() => void`                                       | End the stream cleanly      |
+| `onAbort(fn)` | `(listener: () => void) => () => void`             | Run on client disconnect    |
+| `aborted`     | `boolean`                                          | Whether the client has gone |
 
 Always clear timers and listeners on abort. An SSE handler that ignores `onAbort` keeps a database
 cursor and a timer alive for every disconnected browser.
 
-SSE is unauthenticated by default in browsers (`EventSource` cannot set headers). Guard the *stream
-creation* — a route under an auth layout — and treat the connection itself as public once open.
+SSE is unauthenticated by default in browsers (`EventSource` cannot set headers). Guard the _stream
+creation_ — a route under an auth layout — and treat the connection itself as public once open.
 
 ---
 

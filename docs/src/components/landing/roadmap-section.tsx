@@ -127,7 +127,9 @@ export function RoadmapSection() {
                     <span
                       className={cn(
                         "size-1.5 rounded-full",
-                        item.status === "in-progress" ? "bg-current animate-pulse" : "bg-current/50",
+                        item.status === "in-progress"
+                          ? "bg-current animate-pulse"
+                          : "bg-current/50",
                       )}
                       aria-hidden
                     />

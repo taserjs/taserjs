@@ -169,11 +169,13 @@ export const docsImageAlts: Record<string, string> = {
   "guides/responses/error-handling": "Taser.js Docs: Validation and Global Error Handling",
   "guides/responses/response": "Taser.js Docs: Reply Helpers, Streaming, and Cookies",
   "guides/client/typed-client": "Taser.js Docs: Zero-Codegen Typed Client SDK",
-  "guides/pipeline/built-in-middlewares": "Taser.js Docs: Built-in CORS, JWT, JWKS, and Security Middleware",
+  "guides/pipeline/built-in-middlewares":
+    "Taser.js Docs: Built-in CORS, JWT, JWKS, and Security Middleware",
   "ecosystem/scaffolding": "Taser.js Docs: create-taserjs Scaffolding Flags",
   "ecosystem/manual-installation": "Taser.js Docs: Manual Installation",
   "ecosystem/host-passthrough-migration": "Taser.js Docs: Incremental Host Pass-Through Migration",
-  "guides/deployment-and-testing/deployment": "Taser.js Docs: Standalone and Nitro Multi-Cloud Deployment",
+  "guides/deployment-and-testing/deployment":
+    "Taser.js Docs: Standalone and Nitro Multi-Cloud Deployment",
   "guides/deployment-and-testing/testing": "Taser.js Docs: Testing Routes with Vitest",
   "guides/api-design": "Taser.js Docs: REST API Design and Middleware Budget",
   "ecosystem/frameworks/tanstack-start": "Taser.js Docs: TanStack Start Fullstack Integration",

@@ -8,6 +8,7 @@ import { Step, Steps } from "fumadocs-ui/components/steps";
 import { Callout } from "fumadocs-ui/components/callout";
 
 In this tutorial, you will build a `/admin/reports` endpoint using the four core Taser.js patterns together:
+
 1. **Dual-layer `createContext()`** for shared services and per-request metadata
 2. **A cascading layout (`src/routes/admin.ts`)** that authenticates and injects `state.user`
 3. **A branch-scoped middleware (`middleware("/admin/*", ...)`)** enforced by TypeScript
@@ -54,6 +55,7 @@ In this tutorial, you will build a `/admin/reports` endpoint using the four core
 
     export default defineTaser().context(context);
     ```
+
   </Step>
 
   <Step>
@@ -81,6 +83,7 @@ In this tutorial, you will build a `/admin/reports` endpoint using the four core
       While `pnpm dev` is running, `src/.taserjs/routes.gen.ts` augments `@taserjs/router` ambiently
       so `ctx.db` and `state.user` are inferred automatically in every route and layout file.
     </Callout>
+
   </Step>
 
   <Step>
@@ -105,6 +108,7 @@ In this tutorial, you will build a `/admin/reports` endpoint using the four core
       The branch string must match a key of the generated `LayoutTree` exactly — `"/admin/*"`, not
       `"/admin"`. Those keys are the same strings you pass to `t.layout()`.
     </Callout>
+
   </Step>
 
   <Step>
@@ -157,6 +161,7 @@ In this tutorial, you will build a `/admin/reports` endpoint using the four core
       -H "Content-Type: application/json" \
       -d '{"title":"Q4 Metrics"}'
     ```
+
   </Step>
 
   <Step>
@@ -197,6 +202,7 @@ In this tutorial, you will build a `/admin/reports` endpoint using the four core
     ```
 
     No OpenAPI codegen or manual DTOs needed. Changing `reports.post.ts` immediately updates `data`'s inferred type.
+
   </Step>
 
   <Step>
@@ -209,6 +215,7 @@ In this tutorial, you will build a `/admin/reports` endpoint using the four core
     ```
 
     If someone accidentally mounts `requireActiveUser` on a public route (such as `t.get("/hello").use(requireActiveUser)`), `tsc --noEmit` reports that the route is outside the `"/admin/*"` layout branch and fails the build.
+
   </Step>
 </Steps>
 

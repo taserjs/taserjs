@@ -47,17 +47,17 @@ When the request matches a branch, read its reference.
 | When you need to...                                                                                               | Read                                                                             |
 | :---------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------- |
 | Plan a route tree, name resource URLs, place guards, decide when to extract or inline, avoid fragmentation        | [references/structure.md](references/structure.md)                               |
-| Name route files, define parameters, optional segments, splats, layouts, pathless groups, breakout routes          | [references/routes.md](references/routes.md)                                     |
-| Validate params, query, or body, declare `.returns()` contracts, send typed replies, map errors and statuses       | [references/validation-and-responses.md](references/validation-and-responses.md) |
-| Define boot/request context, author layouts, cascade `state`, provide services, mount built-in middleware          | [references/context-and-middleware.md](references/context-and-middleware.md)     |
-| Return Web streams, binary buffers, blobs, or Server-Sent Events (SSE)                                             | [references/streaming.md](references/streaming.md)                               |
-| Call routes from a frontend or test suite with typed RPC (`@taserjs/client`), upload `FormData`                    | [references/client.md](references/client.md)                                     |
-| Mount Taser in Next.js, TanStack Start, React Router, Nuxt, SvelteKit, Vite SPA, Express, Fastify, Hono, Elysia    | [references/integrations.md](references/integrations.md)                         |
-| Build for production, configure Nitro presets (`node-server`, `cloudflare-module`, `vercel`), write start scripts   | [references/deployment.md](references/deployment.md)                             |
-| Configure a database ORM (Drizzle, Prisma, Kysely), logger (Pino, Winston), or validator (Zod, Valibot, ArkType)   | [references/addons.md](references/addons.md)                                     |
-| Test routes in-process with `app.request`/`app.fetch` or `@taserjs/client`, without opening a port                 | [references/testing.md](references/testing.md)                                   |
-| Scaffold with CLI flags, read generated folder layouts, configure `taserjs.config.ts`, set CI scripts               | [references/project-setup.md](references/project-setup.md)                       |
-| Migrate Express, Hono, Fastify, or Next.js codebases incrementally with zero downtime                              | [references/migration.md](references/migration.md)                               |
+| Name route files, define parameters, optional segments, splats, layouts, pathless groups, breakout routes         | [references/routes.md](references/routes.md)                                     |
+| Validate params, query, or body, declare `.returns()` contracts, send typed replies, map errors and statuses      | [references/validation-and-responses.md](references/validation-and-responses.md) |
+| Define boot/request context, author layouts, cascade `state`, provide services, mount built-in middleware         | [references/context-and-middleware.md](references/context-and-middleware.md)     |
+| Return Web streams, binary buffers, blobs, or Server-Sent Events (SSE)                                            | [references/streaming.md](references/streaming.md)                               |
+| Call routes from a frontend or test suite with typed RPC (`@taserjs/client`), upload `FormData`                   | [references/client.md](references/client.md)                                     |
+| Mount Taser in Next.js, TanStack Start, React Router, Nuxt, SvelteKit, Vite SPA, Express, Fastify, Hono, Elysia   | [references/integrations.md](references/integrations.md)                         |
+| Build for production, configure Nitro presets (`node-server`, `cloudflare-module`, `vercel`), write start scripts | [references/deployment.md](references/deployment.md)                             |
+| Configure a database ORM (Drizzle, Prisma, Kysely), logger (Pino, Winston), or validator (Zod, Valibot, ArkType)  | [references/addons.md](references/addons.md)                                     |
+| Test routes in-process with `app.request`/`app.fetch` or `@taserjs/client`, without opening a port                | [references/testing.md](references/testing.md)                                   |
+| Scaffold with CLI flags, read generated folder layouts, configure `taserjs.config.ts`, set CI scripts             | [references/project-setup.md](references/project-setup.md)                       |
+| Migrate Express, Hono, Fastify, or Next.js codebases incrementally with zero downtime                             | [references/migration.md](references/migration.md)                               |
 
 ## Core Rules
 
@@ -74,10 +74,10 @@ When the request matches a branch, read its reference.
    - A service holds domain logic; a handler only translates HTTP into one service call.
 
 3. **Extract at the third occurrence, not the first**:
-   - Inline the first copy, extract when a second *security* boundary appears or a third caller does.
+   - Inline the first copy, extract when a second _security_ boundary appears or a third caller does.
    - Never ship a one-export `utils/` file, a one-use schema module, or a pathless group with one route.
-   - A finished tree is readable: one route plus its layout should answer *who may call this, what is
-     validated, and what it writes*.
+   - A finished tree is readable: one route plus its layout should answer _who may call this, what is
+     validated, and what it writes_.
 
 4. **Phased builder lifecycle**:
    - `.use(...)` MUST precede `.params()`, `.query()`, `.body()`, and `.returns()`; the compiler strips
@@ -98,8 +98,10 @@ When the request matches a branch, read its reference.
 ## Documentation Map
 
 - **Concise Index**: [`https://taserjs.dev/llms.txt`](https://taserjs.dev/llms.txt)
-- **Per-Page Markdown**: append `content.md` to a documentation path at
-  `https://taserjs.dev/llms.mdx/docs/<slug>/content.md`.
-- **Design rationale**: the [API Design guide](https://taserjs.dev/llms.mdx/docs/guides/getting-started/api-design/content.md)
-  is the long form of `structure.md`.
+- **Per-Page Markdown**: `https://taserjs.dev/llms.mdx/docs/<slug>/content.md`, where `<slug>` drops the
+  `/docs` prefix — `/docs/guides/api-design` becomes
+  `https://taserjs.dev/llms.mdx/docs/guides/api-design/content.md`. The path segment is `content.md`
+  (`.md` included); `https://taserjs.dev/docs/<slug>/content.md` is **not** a route.
+- **API Design guide**: [`/docs/guides/api-design`](https://taserjs.dev/llms.mdx/docs/guides/api-design/content.md)
+  covers the same ground as `references/structure.md` in more depth, with rendered tables and callouts.
 - **Full Reference (large, use as a last resort)**: [`https://taserjs.dev/llms-full.txt`](https://taserjs.dev/llms-full.txt)

@@ -15,16 +15,16 @@ Path layout (`serverDir`, `routesDir`, `outputDir`, `app`) lives in [taserjs.con
 
 ## 1. Subpath Exports
 
-| Subpath Export | Adapter | Target |
-| :--- | :--- | :--- |
-| `@taserjs/plugin/vite` | `taser(options?)` | Vite, TanStack Start, Nuxt, SvelteKit, React Router |
-| `@taserjs/plugin/next` | `createTaser(options?)` | Next.js App Router (`next.config.ts`) |
-| `@taserjs/plugin/nitro` | `taser(options?)` | Standalone Nitro module |
-| `@taserjs/plugin/webpack` | `taser(options?)` | Webpack |
-| `@taserjs/plugin/rspack` | `taser(options?)` | Rspack |
-| `@taserjs/plugin/rollup` | `taser(options?)` | Rollup |
-| `@taserjs/plugin/rolldown` | `taser(options?)` | Rolldown |
-| `@taserjs/plugin/esbuild` | `taser(options?)` | Esbuild |
+| Subpath Export             | Adapter                 | Target                                              |
+| :------------------------- | :---------------------- | :-------------------------------------------------- |
+| `@taserjs/plugin/vite`     | `taser(options?)`       | Vite, TanStack Start, Nuxt, SvelteKit, React Router |
+| `@taserjs/plugin/next`     | `createTaser(options?)` | Next.js App Router (`next.config.ts`)               |
+| `@taserjs/plugin/nitro`    | `taser(options?)`       | Standalone Nitro module                             |
+| `@taserjs/plugin/webpack`  | `taser(options?)`       | Webpack                                             |
+| `@taserjs/plugin/rspack`   | `taser(options?)`       | Rspack                                              |
+| `@taserjs/plugin/rollup`   | `taser(options?)`       | Rollup                                              |
+| `@taserjs/plugin/rolldown` | `taser(options?)`       | Rolldown                                            |
+| `@taserjs/plugin/esbuild`  | `taser(options?)`       | Esbuild                                             |
 
 <Callout type="info">
   Always import a subpath export. The `@taserjs/plugin` root is not part of the public API.
@@ -51,7 +51,8 @@ export default defineConfig({
       default: "true",
     },
     serverEntry: {
-      description: "Optional host entry path. Auto-detects server.ts / server.node.ts when omitted.",
+      description:
+        "Optional host entry path. Auto-detects server.ts / server.node.ts when omitted.",
       type: "string",
       default: "undefined",
     },
@@ -66,7 +67,8 @@ export default defineConfig({
       default: "process.cwd()",
     },
     standalone: {
-      description: "With Nitro: whether Taser owns the app pipeline (true) or registers as a handler (false).",
+      description:
+        "With Nitro: whether Taser owns the app pipeline (true) or registers as a handler (false).",
       type: "boolean",
       default: "true",
     },

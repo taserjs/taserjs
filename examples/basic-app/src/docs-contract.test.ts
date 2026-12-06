@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
 import { createContext, defineTaser } from "@taserjs/router";
 import { createTaserApp } from "@taserjs/runtime";
+import { describe, expect, it } from "vitest";
 
 import { routeManifest } from "./.taserjs/routes.gen.js";
 import { context } from "./context.js";

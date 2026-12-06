@@ -8,7 +8,7 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 Every Taser.js handler returns a standard Web `Response`. Tree-shakeable helpers under `@taserjs/router/reply` and `@taserjs/router/stream` make that concise while preserving exact status literals — which is what lets `.returns()` and `@taserjs/client` infer precise payloads.
 
-This page covers what a handler sends back. Transforming a response *after* it leaves a handler is covered in [Onion Transforms](/docs/guides/responses/onion-transforms).
+This page covers what a handler sends back. Transforming a response _after_ it leaves a handler is covered in [Onion Transforms](/docs/guides/responses/onion-transforms).
 
 ---
 
@@ -28,6 +28,7 @@ export default t.get("/items/:id").handler(async ({ ctx, req }) => {
 ```
 
 Common helpers include:
+
 - **Content:** `json(data, init?)`, `text(str, init?)`, `html(str, init?)`, `noContent(init?)` (204), `redirect(url, status?)`
 - **Status JSON shortcuts:** `ok` (200), `created` (201), `accepted` (202), `badRequest` (400), `unauthorized` (401), `forbidden` (403), `notFound` (404), `methodNotAllowed` (405), `conflict` (409), `payloadTooLarge` (413), `unsupportedMediaType` (415), `unprocessable` (422), `tooManyRequests` (429), `internalServerError` (500)
 

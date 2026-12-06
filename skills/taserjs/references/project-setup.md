@@ -24,19 +24,19 @@ pnpm create taserjs@latest my-api \
   -y
 ```
 
-| Flag | Values | Default | Notes |
-| :--- | :--- | :--- | :--- |
-| `-f, --framework` | `none`, `vite`, `nextjs`, `nuxt`, `sveltekit`, `react-router`, `tanstack-start`, `tanstack-router` | prompted | `none` is a standalone API |
-| `-t, --template` | `react`, `vue`, `svelte`, `solid`, `preact` | prompted | Only for `--framework vite` |
-| `-p, --preset` | `none`, `node-server`, `cloudflare-module`, `vercel`, `netlify`, `aws-lambda`, any Nitro preset | `node-server` | `none` skips Nitro and builds with plain Vite |
-| `--host` | `none`, `express`, `fastify`, `hono`, `elysia` | `none` | Host pass-through entry; API-only and Vite projects |
-| `-v, --validator` | `zod`, `valibot`, `arktype`, `none` | `zod` | Standard Schema library plus a sample schema |
-| `--db` | `drizzle`, `prisma`, `kysely`, `none` | `none` | Writes a client module and starter schema, wired into boot |
-| `--driver` | `sqlite`, `postgres`, `mysql` | per ORM | Required when `--db` is not `none` |
-| `-l, --logger` | `pino`, `winston`, `none` | `none` | Wired into `ctx.logger` |
-| `--skill` | boolean | `true` | Installs the agent skill; `--no-skill` skips it |
-| `--skip-install` | boolean | `false` | Skips dependency install, not the skill |
-| `-y, --yes` | boolean | `false` | Accept defaults for anything unset |
+| Flag              | Values                                                                                             | Default       | Notes                                                      |
+| :---------------- | :------------------------------------------------------------------------------------------------- | :------------ | :--------------------------------------------------------- |
+| `-f, --framework` | `none`, `vite`, `nextjs`, `nuxt`, `sveltekit`, `react-router`, `tanstack-start`, `tanstack-router` | prompted      | `none` is a standalone API                                 |
+| `-t, --template`  | `react`, `vue`, `svelte`, `solid`, `preact`                                                        | prompted      | Only for `--framework vite`                                |
+| `-p, --preset`    | `none`, `node-server`, `cloudflare-module`, `vercel`, `netlify`, `aws-lambda`, any Nitro preset    | `node-server` | `none` skips Nitro and builds with plain Vite              |
+| `--host`          | `none`, `express`, `fastify`, `hono`, `elysia`                                                     | `none`        | Host pass-through entry; API-only and Vite projects        |
+| `-v, --validator` | `zod`, `valibot`, `arktype`, `none`                                                                | `zod`         | Standard Schema library plus a sample schema               |
+| `--db`            | `drizzle`, `prisma`, `kysely`, `none`                                                              | `none`        | Writes a client module and starter schema, wired into boot |
+| `--driver`        | `sqlite`, `postgres`, `mysql`                                                                      | per ORM       | Required when `--db` is not `none`                         |
+| `-l, --logger`    | `pino`, `winston`, `none`                                                                          | `none`        | Wired into `ctx.logger`                                    |
+| `--skill`         | boolean                                                                                            | `true`        | Installs the agent skill; `--no-skill` skips it            |
+| `--skip-install`  | boolean                                                                                            | `false`       | Skips dependency install, not the skill                    |
+| `-y, --yes`       | boolean                                                                                            | `false`       | Accept defaults for anything unset                         |
 
 `--yes` never blocks, but an omitted flag falls back to a default rather than prompting. Pin every flag
 that matters if a scaffold must be reproducible.
@@ -75,10 +75,10 @@ my-api/
 import { defineConfig } from "@taserjs/cli";
 
 export default defineConfig({
-  serverDir: "src",        // relative to the project root
-  routesDir: "routes",     // relative to serverDir
-  outputDir: ".taserjs",   // relative to serverDir
-  app: "taser.ts",         // relative to serverDir
+  serverDir: "src", // relative to the project root
+  routesDir: "routes", // relative to serverDir
+  outputDir: ".taserjs", // relative to serverDir
+  app: "taser.ts", // relative to serverDir
 });
 ```
 
@@ -96,8 +96,8 @@ export default defineConfig({ plugins: [taser()] });
 With Nitro, chain `nitro()` **after** `taser()` so Nitro receives the compiled app:
 
 ```ts title="vite.config.ts"
-import { nitro } from "nitro/vite";
 import { taser } from "@taserjs/plugin/vite";
+import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({ plugins: [taser(), nitro()] });

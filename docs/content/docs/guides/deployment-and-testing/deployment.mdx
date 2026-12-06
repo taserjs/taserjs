@@ -15,11 +15,11 @@ Taser.js compiles to a standard Web Fetch `app`. You can run it as a pure Vite s
 
 There are three ways to ship a Taser.js server. Pick one per project.
 
-| Mode | What it produces | Pick the preset with |
-| :--- | :--- | :--- |
-| **Vite standalone** | A self-contained Node entry from `@taserjs/plugin/vite`, no Nitro | Omitting `--preset` (or `--preset none`) |
-| **Nitro preset** | A platform-specific bundle in `.output/` | `--preset <name>`, e.g. `--preset cloudflare-module` |
-| **Fullstack framework** | The API is mounted as a route inside Next.js, Nuxt, SvelteKit, React Router, or TanStack Start | The framework's own build command |
+| Mode                    | What it produces                                                                               | Pick the preset with                                 |
+| :---------------------- | :--------------------------------------------------------------------------------------------- | :--------------------------------------------------- |
+| **Vite standalone**     | A self-contained Node entry from `@taserjs/plugin/vite`, no Nitro                              | Omitting `--preset` (or `--preset none`)             |
+| **Nitro preset**        | A platform-specific bundle in `.output/`                                                       | `--preset <name>`, e.g. `--preset cloudflare-module` |
+| **Fullstack framework** | The API is mounted as a route inside Next.js, Nuxt, SvelteKit, React Router, or TanStack Start | The framework's own build command                    |
 
 <Callout type="info" title="`--preset none` is not a Nitro preset">
   The scaffolder treats `none` as "don't add Nitro at all" and writes no preset. In the interactive
@@ -68,16 +68,16 @@ NITRO_PRESET=cloudflare-module pnpm build
 
 ## 4. Supported Presets
 
-| Preset | Target Platform / Runtime | Build Output | Start / Deploy |
-| :--- | :--- | :--- | :--- |
-| `node-server` | Node.js (Docker, Fly.io, Render, VPS) | `.output/server/index.mjs` | `node .output/server/index.mjs` |
-| `node-cluster` | Multi-core Node.js Cluster | `.output/server/index.mjs` | `node .output/server/index.mjs` |
-| `bun` | Bun runtime | `.output/server/index.mjs` | `bun .output/server/index.mjs` |
-| `deno-server` | Deno server | `.output/server/index.mjs` | `deno run -A .output/server/index.mjs` |
-| `cloudflare-module` | Cloudflare Workers | `.output/server/index.mjs` | `npx wrangler deploy` |
-| `vercel` | Vercel Serverless & Edge | `.output/` | `vercel deploy` |
-| `aws-lambda` | AWS Lambda | `.output/server/index.mjs` | Zip / SAM / Serverless |
-| `netlify` | Netlify Functions & Edge | `.output/` | `netlify deploy` |
+| Preset              | Target Platform / Runtime             | Build Output               | Start / Deploy                         |
+| :------------------ | :------------------------------------ | :------------------------- | :------------------------------------- |
+| `node-server`       | Node.js (Docker, Fly.io, Render, VPS) | `.output/server/index.mjs` | `node .output/server/index.mjs`        |
+| `node-cluster`      | Multi-core Node.js Cluster            | `.output/server/index.mjs` | `node .output/server/index.mjs`        |
+| `bun`               | Bun runtime                           | `.output/server/index.mjs` | `bun .output/server/index.mjs`         |
+| `deno-server`       | Deno server                           | `.output/server/index.mjs` | `deno run -A .output/server/index.mjs` |
+| `cloudflare-module` | Cloudflare Workers                    | `.output/server/index.mjs` | `npx wrangler deploy`                  |
+| `vercel`            | Vercel Serverless & Edge              | `.output/`                 | `vercel deploy`                        |
+| `aws-lambda`        | AWS Lambda                            | `.output/server/index.mjs` | Zip / SAM / Serverless                 |
+| `netlify`           | Netlify Functions & Edge              | `.output/`                 | `netlify deploy`                       |
 
 ---
 
@@ -105,6 +105,7 @@ CMD ["node", ".output/server/index.mjs"]
 ```
 
 The `node-server` preset serves on `PORT` (default `3000`); Nitro's Node listener reads it from the environment. For a multi-core host, use the `node-cluster` preset instead.
+
 </Tab>
 
 <Tab value="Cloudflare Workers">
@@ -146,6 +147,7 @@ export default defineConfig({
 ```
 
 Push the repository and import it in the Vercel dashboard. Nitro writes the function output into `.output/`, which Vercel detects automatically. No `vercel.json` is required.
+
 </Tab>
 
 <Tab value="AWS Lambda">
@@ -158,6 +160,7 @@ export default defineConfig({
 ```
 
 The build emits a standard Lambda handler at `.output/server/index.mjs`. Package `.output/` and point your function handler at `index.handler`; SAM, Serverless, or CDK all work without extra glue.
+
 </Tab>
 
 <Tab value="Bun">
@@ -175,6 +178,7 @@ bun .output/server/index.mjs
 ```
 
 Prefer the `bun` preset over running `node-server` output on Bun: it targets Bun's native HTTP server rather than Node compatibility shims.
+
 </Tab>
 </Tabs>
 
@@ -184,13 +188,13 @@ Prefer the `bun` preset over running `node-server` output on Bun: it targets Bun
 
 When Taser.js is mounted inside a fullstack framework, the framework's adapter owns deployment — do **not** add a standalone `nitro.config.ts`.
 
-| Framework | Deploy target | API route file |
-| :--- | :--- | :--- |
-| Next.js App Router | Vercel, self-hosted Node | `src/app/api/[[...slug]]/route.ts` |
-| Nuxt | Nitro presets (Nuxt's own) | `server/api/[...slug].ts` |
-| SvelteKit | `@sveltejs/adapter-*` | `src/routes/api/[...path]/+server.ts` |
-| React Router | React Router adapters | `app/routes/api.ts` |
-| TanStack Start | Nitro via TanStack Start | `src/routes/api/$.tsx` |
+| Framework          | Deploy target              | API route file                        |
+| :----------------- | :------------------------- | :------------------------------------ |
+| Next.js App Router | Vercel, self-hosted Node   | `src/app/api/[[...slug]]/route.ts`    |
+| Nuxt               | Nitro presets (Nuxt's own) | `server/api/[...slug].ts`             |
+| SvelteKit          | `@sveltejs/adapter-*`      | `src/routes/api/[...path]/+server.ts` |
+| React Router       | React Router adapters      | `app/routes/api.ts`                   |
+| TanStack Start     | Nitro via TanStack Start   | `src/routes/api/$.tsx`                |
 
 Each integration guide includes the exact mount file. See [Frameworks](/docs/ecosystem/frameworks/tanstack-start).
 

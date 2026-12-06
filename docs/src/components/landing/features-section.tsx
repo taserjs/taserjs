@@ -74,8 +74,7 @@ export function FeaturesSection() {
           eyebrow="Core Capabilities"
           title={
             <>
-              Everything you need to ship{" "}
-              <SectionAccent>type-safe Hono APIs</SectionAccent>
+              Everything you need to ship <SectionAccent>type-safe Hono APIs</SectionAccent>
             </>
           }
           description="Standard Schema validation (Zod, Valibot, ArkType), built-in security middlewares, and full-stack inference from routes/ to client."

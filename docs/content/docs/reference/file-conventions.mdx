@@ -17,16 +17,16 @@ Taser.js maps files inside `src/routes/` directly to HTTP endpoints and cascadin
 
 ### Supported HTTP Method Suffixes
 
-| Suffix | HTTP Method | Notes |
-| :--- | :--- | :--- |
-| `.get.ts` | `GET` | Also handles `HEAD` automatically via Hono |
-| `.post.ts` | `POST` | |
-| `.put.ts` | `PUT` | |
-| `.patch.ts` | `PATCH` | |
-| `.delete.ts` | `DELETE` | |
-| `.options.ts` | `OPTIONS` | |
-| `.any.ts` | Explicit list | `t.any(path, ["GET", "POST"])` |
-| `.all.ts` | All methods | `t.all(path)` |
+| Suffix        | HTTP Method   | Notes                                      |
+| :------------ | :------------ | :----------------------------------------- |
+| `.get.ts`     | `GET`         | Also handles `HEAD` automatically via Hono |
+| `.post.ts`    | `POST`        |                                            |
+| `.put.ts`     | `PUT`         |                                            |
+| `.patch.ts`   | `PATCH`       |                                            |
+| `.delete.ts`  | `DELETE`      |                                            |
+| `.options.ts` | `OPTIONS`     |                                            |
+| `.any.ts`     | Explicit list | `t.any(path, ["GET", "POST"])`             |
+| `.all.ts`     | All methods   | `t.all(path)`                              |
 
 <Callout type="info" title="No .head.ts Suffix">
   `HEAD` requests are handled natively by Hono through the matching `.get.ts` route (stripping the
@@ -37,23 +37,23 @@ Taser.js maps files inside `src/routes/` directly to HTTP endpoints and cascadin
 
 ## 2. Complete Filename Lookup Table
 
-| Filesystem Path (`src/routes/...`) | Canonical URL Pattern | Role |
-| :--- | :--- | :--- |
-| `index.get.ts` | `/` | Root index route |
-| `users.get.ts` | `/users` | Static route |
-| `users.index.get.ts` or `users/index.get.ts` | `/users` | Directory/flat index route |
-| `users/$id.get.ts` or `users.$id.get.ts` | `/users/:id` | Required dynamic parameter |
-| `posts/{-$category}.get.ts` | `/posts/:category?` | Optional dynamic parameter |
-| `files/$.get.ts` | `/files/*` | Wildcard catch-all splat |
-| `$.ts` | `/*` | Root layout (wraps all routes) |
-| `admin.ts` or `admin/$.ts` | `/admin/*` | Branch layout (sibling or nested; pick one) |
-| `_auth.ts` + `_auth/profile.get.ts` | `/profile` | Pathless layout (omits `_auth` from URL) |
-| `admin_/status.get.ts` | `/admin/status` | Breakout route (skips the `admin` layout) |
-| `admin/health_.get.ts` | `/admin/health` | Inert: no `health` layout to skip, so `admin.ts` still runs |
-| `health_.get.ts` | `/health` | Root breakout (empty layout chain, skips `$.ts`) |
-| `sitemap[.]xml.get.ts` | `/sitemap.xml` | Escaped literal dot `[.]` |
-| `[_]health.get.ts` | `/_health` | Escaped literal underscore `[_]` |
-| `-helpers.ts` or `-utils/format.ts` | *(ignored)* | Private file/folder (`-` prefix) |
+| Filesystem Path (`src/routes/...`)           | Canonical URL Pattern | Role                                                        |
+| :------------------------------------------- | :-------------------- | :---------------------------------------------------------- |
+| `index.get.ts`                               | `/`                   | Root index route                                            |
+| `users.get.ts`                               | `/users`              | Static route                                                |
+| `users.index.get.ts` or `users/index.get.ts` | `/users`              | Directory/flat index route                                  |
+| `users/$id.get.ts` or `users.$id.get.ts`     | `/users/:id`          | Required dynamic parameter                                  |
+| `posts/{-$category}.get.ts`                  | `/posts/:category?`   | Optional dynamic parameter                                  |
+| `files/$.get.ts`                             | `/files/*`            | Wildcard catch-all splat                                    |
+| `$.ts`                                       | `/*`                  | Root layout (wraps all routes)                              |
+| `admin.ts` or `admin/$.ts`                   | `/admin/*`            | Branch layout (sibling or nested; pick one)                 |
+| `_auth.ts` + `_auth/profile.get.ts`          | `/profile`            | Pathless layout (omits `_auth` from URL)                    |
+| `admin_/status.get.ts`                       | `/admin/status`       | Breakout route (skips the `admin` layout)                   |
+| `admin/health_.get.ts`                       | `/admin/health`       | Inert: no `health` layout to skip, so `admin.ts` still runs |
+| `health_.get.ts`                             | `/health`             | Root breakout (empty layout chain, skips `$.ts`)            |
+| `sitemap[.]xml.get.ts`                       | `/sitemap.xml`        | Escaped literal dot `[.]`                                   |
+| `[_]health.get.ts`                           | `/_health`            | Escaped literal underscore `[_]`                            |
+| `-helpers.ts` or `-utils/format.ts`          | _(ignored)_           | Private file/folder (`-` prefix)                            |
 
 ---
 

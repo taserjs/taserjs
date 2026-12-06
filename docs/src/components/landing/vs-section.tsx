@@ -133,9 +133,7 @@ export function VsSection() {
                 <th className="sticky left-0 z-10 bg-fd-muted/20 px-4 py-3 text-left font-medium text-fd-muted-foreground">
                   Capability
                 </th>
-                <th className="px-3 py-3 text-center font-semibold text-fd-foreground">
-                  Taser.js
-                </th>
+                <th className="px-3 py-3 text-center font-semibold text-fd-foreground">Taser.js</th>
                 <th className="px-3 py-3 text-center font-medium text-fd-muted-foreground">tRPC</th>
                 <th className="px-3 py-3 text-center font-medium text-fd-muted-foreground">oRPC</th>
                 <th className="px-3 py-3 text-center font-medium text-fd-muted-foreground">

@@ -208,10 +208,9 @@ export function QuickViewSection() {
                   </p>
                 ) : (
                   <p>
-                    <span className="font-semibold">error TS2345:</span>{" "}
-                    <code>requireActive</code> is scoped to branch <code>"/admin"</code> and cannot
-                    be mounted on <code>"/public/health"</code> — missing ancestor{" "}
-                    <code>state.user</code>.
+                    <span className="font-semibold">error TS2345:</span> <code>requireActive</code>{" "}
+                    is scoped to branch <code>"/admin"</code> and cannot be mounted on{" "}
+                    <code>"/public/health"</code> — missing ancestor <code>state.user</code>.
                   </p>
                 )}
               </div>

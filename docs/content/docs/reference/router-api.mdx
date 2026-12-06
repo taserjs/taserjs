@@ -23,13 +23,13 @@ function defineTaser<TContext = {}>(options?: TaserAppOptions<TContext>): TaserB
 
 `TaserBuilder` methods are chainable and all return `this`:
 
-| Method | Type | Description |
-| :--- | :--- | :--- |
-| `basePath` | `(path: string) => this` | URL prefix for every route. Use this, never plugin options. |
-| `context` | `(def: ContextDefinition) => TaserBuilder<TBoot & TReq>` | Binds `boot` and `request` context, widening the ambient `AppContext`. |
-| `response` | `(options: ResponseOptions) => this` | Merges response-validation options. |
-| `onError` | `(fn: OnErrorHandler) => this` | Global handler for unhandled errors. Receives `(err, req)`. |
-| `notFound` | `(fn: NotFoundHandler) => this` | Handler for unmatched routes. Receives `{ req, ctx }`. |
+| Method     | Type                                                     | Description                                                            |
+| :--------- | :------------------------------------------------------- | :--------------------------------------------------------------------- |
+| `basePath` | `(path: string) => this`                                 | URL prefix for every route. Use this, never plugin options.            |
+| `context`  | `(def: ContextDefinition) => TaserBuilder<TBoot & TReq>` | Binds `boot` and `request` context, widening the ambient `AppContext`. |
+| `response` | `(options: ResponseOptions) => this`                     | Merges response-validation options.                                    |
+| `onError`  | `(fn: OnErrorHandler) => this`                           | Global handler for unhandled errors. Receives `(err, req)`.            |
+| `notFound` | `(fn: NotFoundHandler) => this`                          | Handler for unmatched routes. Receives `{ req, ctx }`.                 |
 
 ```ts title="src/taser.ts"
 import { defineTaser } from "@taserjs/router";
@@ -58,7 +58,8 @@ export default defineTaser()
       type: "ContextDefinition<TBoot, TReq>",
     },
     onError: {
-      description: "Global handler for unhandled errors (not ValidationError or ResponseValidationError).",
+      description:
+        "Global handler for unhandled errors (not ValidationError or ResponseValidationError).",
       type: "(err: unknown, req: TaserRequest) => Response | Promise<Response>",
     },
     notFound: {
@@ -98,10 +99,10 @@ function createTaserApp(manifest: RouteManifest, taser?: TaserDefinition): Taser
 // TaserApp is a Hono instance
 ```
 
-| Parameter | Type | Description |
-| :--- | :--- | :--- |
-| `manifest` | `RouteManifest` | The generated route table, exported from `routes.gen.ts` as `routeManifest`. |
-| `taser` | `TaserDefinition` | Optional application definition. Omit to run with defaults. |
+| Parameter  | Type              | Description                                                                  |
+| :--------- | :---------------- | :--------------------------------------------------------------------------- |
+| `manifest` | `RouteManifest`   | The generated route table, exported from `routes.gen.ts` as `routeManifest`. |
+| `taser`    | `TaserDefinition` | Optional application definition. Omit to run with defaults.                  |
 
 ```ts title="src/routes/orders.test.ts"
 import { createContext, defineTaser } from "@taserjs/router";
@@ -214,21 +215,21 @@ For simple unvalidated middlewares, short function signatures `middleware((args,
 
 Imported as `import { t } from "@taserjs/router"`. `t` provides builder factory functions for defining file-based route endpoints and layouts.
 
-| Member | Signature | Description |
-| :--- | :--- | :--- |
-| `get` | `(path: string) => RouteBuilder` | Creates a GET route builder. |
-| `post` | `(path: string) => RouteBuilder` | Creates a POST route builder. |
-| `put` | `(path: string) => RouteBuilder` | Creates a PUT route builder. |
-| `patch` | `(path: string) => RouteBuilder` | Creates a PATCH route builder. |
-| `delete` | `(path: string) => RouteBuilder` | Creates a DELETE route builder. |
-| `options` | `(path: string) => RouteBuilder` | Creates an OPTIONS route builder. |
-| `query` | `(path: string) => RouteBuilder` | Creates a QUERY route builder. |
-| `any` | `(path: string, methods: readonly HttpMethod[]) => RouteBuilder` | Matches an explicit list of HTTP methods on one path. |
-| `all` | `(path: string) => RouteBuilder` | Matches every HTTP verb on one path. |
-| `layout` | `(layoutId: string) => LayoutBuilder` | Creates a layout middleware builder for root or scoped route directories. |
-| `middleware` | `MiddlewareFn` | Namespace reference to the `middleware()` function. |
-| `hono` | `(fn: (c, next) => Promise<Response> \| Response, refine?) => MiddlewareDefinition` | Adapts Hono/web-standard middleware. |
-| `app` | `defineTaser` | Alias of `defineTaser` for building the application definition. |
+| Member       | Signature                                                                           | Description                                                               |
+| :----------- | :---------------------------------------------------------------------------------- | :------------------------------------------------------------------------ |
+| `get`        | `(path: string) => RouteBuilder`                                                    | Creates a GET route builder.                                              |
+| `post`       | `(path: string) => RouteBuilder`                                                    | Creates a POST route builder.                                             |
+| `put`        | `(path: string) => RouteBuilder`                                                    | Creates a PUT route builder.                                              |
+| `patch`      | `(path: string) => RouteBuilder`                                                    | Creates a PATCH route builder.                                            |
+| `delete`     | `(path: string) => RouteBuilder`                                                    | Creates a DELETE route builder.                                           |
+| `options`    | `(path: string) => RouteBuilder`                                                    | Creates an OPTIONS route builder.                                         |
+| `query`      | `(path: string) => RouteBuilder`                                                    | Creates a QUERY route builder.                                            |
+| `any`        | `(path: string, methods: readonly HttpMethod[]) => RouteBuilder`                    | Matches an explicit list of HTTP methods on one path.                     |
+| `all`        | `(path: string) => RouteBuilder`                                                    | Matches every HTTP verb on one path.                                      |
+| `layout`     | `(layoutId: string) => LayoutBuilder`                                               | Creates a layout middleware builder for root or scoped route directories. |
+| `middleware` | `MiddlewareFn`                                                                      | Namespace reference to the `middleware()` function.                       |
+| `hono`       | `(fn: (c, next) => Promise<Response> \| Response, refine?) => MiddlewareDefinition` | Adapts Hono/web-standard middleware.                                      |
+| `app`        | `defineTaser`                                                                       | Alias of `defineTaser` for building the application definition.           |
 
 ### `t.any()` vs. `t.all()`
 
@@ -240,12 +241,10 @@ Both exist as dedicated file suffixes (`.any.ts` and `.all.ts`) and differ only 
   import { t } from "@taserjs/router";
   import { json } from "@taserjs/router/reply";
 
-  export default t
-    .any("/webhooks/stripe", ["GET", "POST"])
-    .handler(({ req }) => {
-      if (req.method === "GET") return json({ status: "webhook endpoint active" });
-      return json({ received: true }, { status: 202 });
-    });
+  export default t.any("/webhooks/stripe", ["GET", "POST"]).handler(({ req }) => {
+    if (req.method === "GET") return json({ status: "webhook endpoint active" });
+    return json({ received: true }, { status: 202 });
+  });
   ```
 
 - **`t.all(path)`** — handles every verb. Use it as a catch-all fallback for a subtree, not as a substitute for `t.any()`:
@@ -259,7 +258,7 @@ Both exist as dedicated file suffixes (`.any.ts` and `.all.ts`) and differ only 
   });
   ```
 
-Unlike a `t.layout()`, both still produce a terminal route with its own `.handler()`. To run logic for every verb on a subtree *with* cascading state, use a layout instead.
+Unlike a `t.layout()`, both still produce a terminal route with its own `.handler()`. To run logic for every verb on a subtree _with_ cascading state, use a layout instead.
 
 ---
 
@@ -300,30 +299,29 @@ Unlike a `t.layout()`, both still produce a terminal route with its own `.handle
 
 ## Tree-Shakeable Reply Helpers (`@taserjs/router/reply`)
 
-
 Every helper returns a `Response` with a literal status type, so `.returns()` and `@taserjs/client` infer exact payloads.
 
-| Helper | Status | Signature |
-| :--- | :--- | :--- |
-| `json` | `200` | `<T>(data: T, init?: ResponseInit) => TypedResponse<T, status>` |
-| `text` | `200` | `(data: string, init?: ResponseInit) => TypedResponse<string, status>` |
-| `html` | `200` | `(data: string, init?: ResponseInit) => TypedResponse<string, status>` |
-| `noContent` | `204` | `(init?: ResponseInit) => TypedResponse<null, 204>` |
-| `redirect` | `302` | `(url: string \| URL, init?: ResponseInit) => TypedResponse<null, status>` |
-| `ok` | `200` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 200>` |
-| `created` | `201` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 201>` |
-| `accepted` | `202` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 202>` |
-| `badRequest` | `400` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 400>` |
-| `unauthorized` | `401` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 401>` |
-| `forbidden` | `403` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 403>` |
-| `notFound` | `404` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 404>` |
-| `methodNotAllowed` | `405` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 405>` |
-| `conflict` | `409` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 409>` |
-| `payloadTooLarge` | `413` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 413>` |
-| `unsupportedMediaType` | `415` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 415>` |
-| `unprocessable` | `422` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 422>` |
-| `tooManyRequests` | `429` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 429>` |
-| `internalServerError` | `500` | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 500>` |
+| Helper                 | Status | Signature                                                                  |
+| :--------------------- | :----- | :------------------------------------------------------------------------- |
+| `json`                 | `200`  | `<T>(data: T, init?: ResponseInit) => TypedResponse<T, status>`            |
+| `text`                 | `200`  | `(data: string, init?: ResponseInit) => TypedResponse<string, status>`     |
+| `html`                 | `200`  | `(data: string, init?: ResponseInit) => TypedResponse<string, status>`     |
+| `noContent`            | `204`  | `(init?: ResponseInit) => TypedResponse<null, 204>`                        |
+| `redirect`             | `302`  | `(url: string \| URL, init?: ResponseInit) => TypedResponse<null, status>` |
+| `ok`                   | `200`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 200>`              |
+| `created`              | `201`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 201>`              |
+| `accepted`             | `202`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 202>`              |
+| `badRequest`           | `400`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 400>`              |
+| `unauthorized`         | `401`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 401>`              |
+| `forbidden`            | `403`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 403>`              |
+| `notFound`             | `404`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 404>`              |
+| `methodNotAllowed`     | `405`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 405>`              |
+| `conflict`             | `409`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 409>`              |
+| `payloadTooLarge`      | `413`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 413>`              |
+| `unsupportedMediaType` | `415`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 415>`              |
+| `unprocessable`        | `422`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 422>`              |
+| `tooManyRequests`      | `429`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 429>`              |
+| `internalServerError`  | `500`  | `<T>(data?: T, init?: ResponseInit) => TypedResponse<T, 500>`              |
 
 <Callout type="info" title="The 422 helper is `unprocessable`">
   There is no `unprocessableEntity` export. Import `unprocessable` for validation failures.

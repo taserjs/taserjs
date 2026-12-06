@@ -28,7 +28,5 @@ export async function GET() {
     sections.push(await getLLMText(page));
   }
 
-  return new Response(
-    `# Taser.js Documentation\n\n${toc}\n\n${sections.join("\n\n")}`,
-  );
+  return new Response(`# Taser.js Documentation\n\n${toc}\n\n${sections.join("\n\n")}`);
 }

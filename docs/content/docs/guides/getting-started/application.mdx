@@ -47,10 +47,10 @@ With `basePath("/api")`, a `src/routes/users.get.ts` route serves `GET /api/user
 
 Context is split into two layers that both merge onto `ctx` in every layout, middleware, and handler:
 
-| Layer | Runs | Use for |
-| :--- | :--- | :--- |
-| `boot` | Once at startup (or serverless cold start) | Database pools, HTTP clients, loggers, config |
-| `request` | Once per incoming request | Request IDs, timestamps, tenancy resolved from headers |
+| Layer     | Runs                                       | Use for                                                |
+| :-------- | :----------------------------------------- | :----------------------------------------------------- |
+| `boot`    | Once at startup (or serverless cold start) | Database pools, HTTP clients, loggers, config          |
+| `request` | Once per incoming request                  | Request IDs, timestamps, tenancy resolved from headers |
 
 ```ts title="src/context.ts"
 import { createContext } from "@taserjs/router";

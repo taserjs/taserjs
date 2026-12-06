@@ -10,7 +10,7 @@ import { Files, Folder, File } from "@/components/files";
 
 A layout runs middleware once for an entire URL subtree. Any file in `src/routes/` **without** a verb suffix is a layout, and it wraps every route beneath it.
 
-The difference from a route is what each produces: a route answers one path with a `Response`, while a layout answers *nothing* — it either calls `next()` to continue the pipeline or returns early to short-circuit it.
+The difference from a route is what each produces: a route answers one path with a `Response`, while a layout answers _nothing_ — it either calls `next()` to continue the pipeline or returns early to short-circuit it.
 
 This page covers the four ways to place a layout. Moving typed data from a layout into its children is covered separately in [Cascading Types](/docs/guides/data-flow/cascading-types).
 
@@ -58,9 +58,9 @@ src/routes/
 Execution runs outermost to innermost. Each layout sees the `state` its ancestors set and can add more before calling `next()`.
 
 <Callout type="info" title="Passing data down">
-  `next({ org })` adds to `state` for every child route. See
-  [Cascading Types](/docs/guides/data-flow/cascading-types) for the full mechanism and the
-  difference between `next(...)` and `next.provide(...)`.
+  `next({org})` adds to `state` for every child route. See [Cascading
+  Types](/docs/guides/data-flow/cascading-types) for the full mechanism and the difference between
+  `next(...)` and `next.provide(...)`.
 </Callout>
 
 ---
@@ -118,19 +118,19 @@ export default t.layout("/_authenticated/*").use(async ({ ctx, req }, next) => {
 ## 5. Breaking Out of a Layout (`segment_`)
 
 Put a trailing `_` on the segment **whose layout you want to skip**. The segment keeps its URL text and
-nothing changes in the URL; only that segment's layout is dropped — and with it, every layout *below*
+nothing changes in the URL; only that segment's layout is dropped — and with it, every layout _below_
 that segment, because those are descendants of the layout being skipped. Ancestors above it still run.
 
 Verified chains (read straight from a generated `routes.gen.ts`):
 
-| File | URL | Layouts | Effect |
-| :--- | :--- | :--- | :--- |
-| `admin/reports.post.ts` | `POST /admin/reports` | `["/*", "/admin/*"]` | Normal |
-| `admin_/status.get.ts` | `GET /admin/status` | `["/*"]` | Skips `admin.ts` |
-| `admin_.health.get.ts` | `GET /admin/health` | `["/*"]` | Same chain, spelled flat |
-| `admin/health_.get.ts` | `GET /admin/health` | `["/*", "/admin/*"]` | **No effect** — no `health` layout exists |
-| `health_.get.ts` | `GET /health` | `[]` | Skips the root `$.ts` too |
-| `tasks/$id_.complete.patch.ts` | `PATCH /tasks/:id/complete` | `["/*", "/tasks/*"]` | Skips `tasks/$id.ts`, keeps `tasks.ts` |
+| File                           | URL                         | Layouts              | Effect                                    |
+| :----------------------------- | :-------------------------- | :------------------- | :---------------------------------------- |
+| `admin/reports.post.ts`        | `POST /admin/reports`       | `["/*", "/admin/*"]` | Normal                                    |
+| `admin_/status.get.ts`         | `GET /admin/status`         | `["/*"]`             | Skips `admin.ts`                          |
+| `admin_.health.get.ts`         | `GET /admin/health`         | `["/*"]`             | Same chain, spelled flat                  |
+| `admin/health_.get.ts`         | `GET /admin/health`         | `["/*", "/admin/*"]` | **No effect** — no `health` layout exists |
+| `health_.get.ts`               | `GET /health`               | `[]`                 | Skips the root `$.ts` too                 |
+| `tasks/$id_.complete.patch.ts` | `PATCH /tasks/:id/complete` | `["/*", "/tasks/*"]` | Skips `tasks/$id.ts`, keeps `tasks.ts`    |
 
 ```ts title="src/routes/admin_/status.get.ts"
 import { t } from "@taserjs/router";
@@ -144,15 +144,16 @@ export default t.get("/admin/status").handler(() => ok({ status: "ok" }));
   The rule is "drop the layout registered at `segment/`", so it only does something when that layout
   exists:
 
-  - `admin/health_.get.ts` targets a `health` layout. There is none, so the route still runs under
-    `/admin/*`. This is the most common mistake.
-  - `admin_/status.get.ts` targets the `admin` layout, which exists, so `admin.ts` is skipped.
-  - For the same reason `tasks/$id_.complete.patch.ts` drops `tasks/$id.ts` but keeps `tasks.ts`: the
-    `tasks/` layout above the skipped one is untouched.
+- `admin/health_.get.ts` targets a `health` layout. There is none, so the route still runs under
+  `/admin/*`. This is the most common mistake.
+- `admin_/status.get.ts` targets the `admin` layout, which exists, so `admin.ts` is skipped.
+- For the same reason `tasks/$id_.complete.patch.ts` drops `tasks/$id.ts` but keeps `tasks.ts`: the
+  `tasks/` layout above the skipped one is untouched.
 
-  After adding a breakout, run `taser generate` and read that route's `layouts` array in
-  `routes.gen.ts`; it is the compiler's authoritative answer. Breakouts are route-only — a layout file
-  ending in `_` is a generation error, so use a pathless group for parallel chains.
+After adding a breakout, run `taser generate` and read that route's `layouts` array in
+`routes.gen.ts`; it is the compiler's authoritative answer. Breakouts are route-only — a layout file
+ending in `_` is a generation error, so use a pathless group for parallel chains.
+
 </Callout>
 
 ---

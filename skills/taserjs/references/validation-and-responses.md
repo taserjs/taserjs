@@ -53,13 +53,13 @@ middleware or service that loads the record; a schema cannot know who owns row `
 `.body(schema, mode?)` defaults to JSON. The union is exactly `"json" | "form" | "urlencoded" | "text" |
 "raw"` — there is no `"multipart"`; `"form"` accepts both multipart and urlencoded.
 
-| Mode | Accepts | Parsed as |
-| :--- | :--- | :--- |
-| `"json"` (default) | `application/json`, `*/*+json` | Parsed JSON |
-| `"form"` | `multipart/form-data`, `application/x-www-form-urlencoded` | Fields plus `File` / `File[]` |
-| `"urlencoded"` | `application/x-www-form-urlencoded` | Field object |
-| `"text"` | `text/*` | Raw string |
-| `"raw"` | Anything | The untouched `Request` |
+| Mode               | Accepts                                                    | Parsed as                     |
+| :----------------- | :--------------------------------------------------------- | :---------------------------- |
+| `"json"` (default) | `application/json`, `*/*+json`                             | Parsed JSON                   |
+| `"form"`           | `multipart/form-data`, `application/x-www-form-urlencoded` | Fields plus `File` / `File[]` |
+| `"urlencoded"`     | `application/x-www-form-urlencoded`                        | Field object                  |
+| `"text"`           | `text/*`                                                   | Raw string                    |
+| `"raw"`            | Anything                                                   | The untouched `Request`       |
 
 A mismatched `Content-Type` returns `415`. With `mode` omitted the runtime infers from the header.
 
@@ -81,24 +81,24 @@ export default t
 Status follows the resource (see [structure.md](structure.md)); the helper makes the literal status part
 of the type so `.returns()` and the client can infer it.
 
-| Helper | Status | Use for |
-| :--- | :--- | :--- |
-| `ok(data)` / `json(data, init?)` | `200` | Read, replace, update |
-| `created(data)` | `201` | Create; add a `Location` header when clients follow it |
-| `accepted(data?)` | `202` | Queued or async work |
-| `noContent()` | `204` | Delete, or an update with no body |
-| `redirect(url, status?)` | `302` | Redirect |
-| `badRequest(data?)` | `400` | Malformed syntax the schema cannot express (bad JSON, bad header) |
-| `unauthorized(data?)` | `401` | No or invalid credentials |
-| `forbidden(data?)` | `403` | Known principal, insufficient rights |
-| `notFound(data?)` | `404` | Missing item |
-| `methodNotAllowed(data?)` | `405` | Wrong verb on an existing path |
-| `conflict(data?)` | `409` | Uniqueness or state conflict |
-| `payloadTooLarge(data?)` | `413` | Body over the cap |
-| `unsupportedMediaType(data?)` | `415` | Wrong `Content-Type` for the declared mode |
-| `unprocessable(data?)` | `422` | Schema-valid but rejected input (`ValidationError` uses this) |
-| `tooManyRequests(data?)` | `429` | Rate limit; set `Retry-After` |
-| `internalServerError(data?)` | `500` | Unhandled failure |
+| Helper                           | Status | Use for                                                           |
+| :------------------------------- | :----- | :---------------------------------------------------------------- |
+| `ok(data)` / `json(data, init?)` | `200`  | Read, replace, update                                             |
+| `created(data)`                  | `201`  | Create; add a `Location` header when clients follow it            |
+| `accepted(data?)`                | `202`  | Queued or async work                                              |
+| `noContent()`                    | `204`  | Delete, or an update with no body                                 |
+| `redirect(url, status?)`         | `302`  | Redirect                                                          |
+| `badRequest(data?)`              | `400`  | Malformed syntax the schema cannot express (bad JSON, bad header) |
+| `unauthorized(data?)`            | `401`  | No or invalid credentials                                         |
+| `forbidden(data?)`               | `403`  | Known principal, insufficient rights                              |
+| `notFound(data?)`                | `404`  | Missing item                                                      |
+| `methodNotAllowed(data?)`        | `405`  | Wrong verb on an existing path                                    |
+| `conflict(data?)`                | `409`  | Uniqueness or state conflict                                      |
+| `payloadTooLarge(data?)`         | `413`  | Body over the cap                                                 |
+| `unsupportedMediaType(data?)`    | `415`  | Wrong `Content-Type` for the declared mode                        |
+| `unprocessable(data?)`           | `422`  | Schema-valid but rejected input (`ValidationError` uses this)     |
+| `tooManyRequests(data?)`         | `429`  | Rate limit; set `Retry-After`                                     |
+| `internalServerError(data?)`     | `500`  | Unhandled failure                                                 |
 
 The 422 helper is `unprocessable`; there is no `unprocessableEntity` export.
 
@@ -148,13 +148,13 @@ codebase and it is checked by `tsc`.
 
 ## 5. Error Handling
 
-| Error | Status | Body | Reaches `.onError()`? |
-| :--- | :--- | :--- | :--- |
-| `ValidationError` (params/query/body) | `422` | `{ "errors": [...] }` | No |
-| `ResponseValidationError` (`.returns()`) | `500` | Built-in envelope | No |
-| `UnsupportedMediaTypeError` | `415` | Built-in envelope | No |
-| Thrown `Response` | As thrown | As returned | No |
-| Anything else | `500` (or yours) | Your `.onError()` output | **Yes** |
+| Error                                    | Status           | Body                     | Reaches `.onError()`? |
+| :--------------------------------------- | :--------------- | :----------------------- | :-------------------- |
+| `ValidationError` (params/query/body)    | `422`            | `{ "errors": [...] }`    | No                    |
+| `ResponseValidationError` (`.returns()`) | `500`            | Built-in envelope        | No                    |
+| `UnsupportedMediaTypeError`              | `415`            | Built-in envelope        | No                    |
+| Thrown `Response`                        | As thrown        | As returned              | No                    |
+| Anything else                            | `500` (or yours) | Your `.onError()` output | **Yes**               |
 
 `.onError((error, req) => Response)` and `.notFound(({ req }) => Response)` are set once, on the
 application definition:

@@ -13,16 +13,16 @@ it. The third decision is restraint — splitting for its own sake produces an A
 
 Four layers, one job each. A file's folder tells you which layer it is in.
 
-| Layer | Lives in | Owns | Never contains |
-| :--- | :--- | :--- | :--- |
-| **Route** | `routes/**/*.<verb>.ts` | HTTP translation: validate input, call a service or middleware-provided facet, pick a status | Business rules, multi-step domain logic, retry/pagination loops |
-| **Middleware** | `routes/**` inline, or `middleware/` | Request-lifecycle decisions: authenticate, authorize, load the parent resource, parse shared input, transform the response | Domain rules that would be identical outside HTTP |
-| **Service** | `services/` | Pure domain logic and persistence over `ctx` clients | Reading `req`, building `Response` objects, knowing the URL shape |
-| **Context** | `context.ts` | Boot singletons and per-request metadata | Anything branch-specific |
+| Layer          | Lives in                             | Owns                                                                                                                       | Never contains                                                    |
+| :------------- | :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------- |
+| **Route**      | `routes/**/*.<verb>.ts`              | HTTP translation: validate input, call a service or middleware-provided facet, pick a status                               | Business rules, multi-step domain logic, retry/pagination loops   |
+| **Middleware** | `routes/**` inline, or `middleware/` | Request-lifecycle decisions: authenticate, authorize, load the parent resource, parse shared input, transform the response | Domain rules that would be identical outside HTTP                 |
+| **Service**    | `services/`                          | Pure domain logic and persistence over `ctx` clients                                                                       | Reading `req`, building `Response` objects, knowing the URL shape |
+| **Context**    | `context.ts`                         | Boot singletons and per-request metadata                                                                                   | Anything branch-specific                                          |
 
 A handler reads as a short translation, in this order: guard (middleware) → validation (schemas) →
-delegate (service) → reply (helper). When a handler starts containing `if` branches about *who is
-calling*, that check belongs in a middleware. When it starts containing loops or multi-step domain
+delegate (service) → reply (helper). When a handler starts containing `if` branches about _who is
+calling_, that check belongs in a middleware. When it starts containing loops or multi-step domain
 rules, that belongs in a service.
 
 ```ts title="src/routes/admin/reports/$id.delete.ts"
@@ -63,26 +63,26 @@ Rules that hold for every route:
 - **IDs are opaque**: the schema validates shape (`uuid`, `min(1)`), never meaning.
 - **Content negotiation stays in headers**, not the path (`Accept: text/csv`, not `/reports.csv`).
 
-| Need | Endpoint |
-| :--- | :--- |
-| List a collection | `GET /reports` |
-| Create into a collection | `POST /reports` → `201` + `Location` |
-| Read one item | `GET /reports/:id` |
+| Need                             | Endpoint                                  |
+| :------------------------------- | :---------------------------------------- |
+| List a collection                | `GET /reports`                            |
+| Create into a collection         | `POST /reports` → `201` + `Location`      |
+| Read one item                    | `GET /reports/:id`                        |
 | Replace / partial-update an item | `PUT /reports/:id` / `PATCH /reports/:id` |
-| Delete an item | `DELETE /reports/:id` → `204` |
-| Sub-resource owned by an item | `GET /reports/:id/downloads` |
-| The caller's own view | `GET /me`, `PATCH /me` |
-| Liveness / readiness | `GET /health`, `GET /admin/health` |
+| Delete an item                   | `DELETE /reports/:id` → `204`             |
+| Sub-resource owned by an item    | `GET /reports/:id/downloads`              |
+| The caller's own view            | `GET /me`, `PATCH /me`                    |
+| Liveness / readiness             | `GET /health`, `GET /admin/health`        |
 
 **RPC verbs in the path are the smell.** `POST /createReport`, `GET /getUser?id=1`, and
 `POST /users/:id/delete` each break one rule above. When an operation genuinely is not a CRUD verb —
-publish, retry, rotate, reconcile — model the *effect* as a sub-resource first
+publish, retry, rotate, reconcile — model the _effect_ as a sub-resource first
 (`POST /reports/:id/publications`), and only fall back to a verb segment when the domain has no noun
 for it. Mark that one route with a comment explaining the exception.
 
 Status codes follow the resource, not the framework mood: `201` with the created body on create,
 `204` on delete, `400` for a malformed request, `401` unauthenticated, `403` authenticated but not
-allowed, `404` for a missing item *and* for a missing route, `409` for a uniqueness or state
+allowed, `404` for a missing item _and_ for a missing route, `409` for a uniqueness or state
 conflict, `422` for schema-valid-but-rejected input, `428`/`412` for preconditions you actually check.
 
 ---
@@ -120,13 +120,13 @@ matching `_auth.ts` sibling of its own.
 
 Three placement tools, each with one trigger:
 
-| Trigger | Tool |
-| :--- | :--- |
-| Every endpoint under a URL prefix needs the same check or the same `state` | **Branch layout** — `admin.ts` → `t.layout("/admin/*")` |
-| A group of endpoints shares a guard but the URL must not grow a segment | **Pathless layout** — `_authenticated.ts` → `t.layout("/_authenticated/*")` |
-| Exactly one endpoint under a guarded prefix must stay open | **Breakout** — `admin_/health.get.ts` serves `/admin/health` with the `admin` layout skipped |
+| Trigger                                                                    | Tool                                                                                         |
+| :------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------- |
+| Every endpoint under a URL prefix needs the same check or the same `state` | **Branch layout** — `admin.ts` → `t.layout("/admin/*")`                                      |
+| A group of endpoints shares a guard but the URL must not grow a segment    | **Pathless layout** — `_authenticated.ts` → `t.layout("/_authenticated/*")`                  |
+| Exactly one endpoint under a guarded prefix must stay open                 | **Breakout** — `admin_/health.get.ts` serves `/admin/health` with the `admin` layout skipped |
 
-**Breakout syntax is per segment.** The trailing `_` goes on the *segment whose layout you skip*, and
+**Breakout syntax is per segment.** The trailing `_` goes on the _segment whose layout you skip_, and
 the segment keeps its URL text. Skipping a layout also skips every layout below it:
 
 - `src/routes/admin_/status.get.ts` → `GET /admin/status`, layouts `["/*"]` — the `admin` layout is skipped.
@@ -195,14 +195,14 @@ provided by the layout, `req.body` was validated by the schema, and the domain w
 
 Pick the middleware flavour by what it needs, not by where it lives:
 
-| Middleware needs | Shape |
-| :--- | :--- |
-| Only `req` / `ctx` | `middleware(async ({ req }, next) => …)` — portable, mount anywhere |
-| `state` from one branch | `middleware("/admin/*", async ({ state }, next) => …)` — `tsc` rejects other mounts |
-| `state` from several branches | `middleware().requires<{ state: { user: { id: string } } }>()…` |
-| Shared input parsing | `middleware().query(schema)` / `.params(schema)` / `.body(schema)` |
-| A live helper for downstream handlers | `return next.provide({ storage })` |
-| Serializable data for downstream handlers | `return next({ user })` |
+| Middleware needs                          | Shape                                                                               |
+| :---------------------------------------- | :---------------------------------------------------------------------------------- |
+| Only `req` / `ctx`                        | `middleware(async ({ req }, next) => …)` — portable, mount anywhere                 |
+| `state` from one branch                   | `middleware("/admin/*", async ({ state }, next) => …)` — `tsc` rejects other mounts |
+| `state` from several branches             | `middleware().requires<{ state: { user: { id: string } } }>()…`                     |
+| Shared input parsing                      | `middleware().query(schema)` / `.params(schema)` / `.body(schema)`                  |
+| A live helper for downstream handlers     | `return next.provide({ storage })`                                                  |
+| Serializable data for downstream handlers | `return next({ user })`                                                             |
 
 A branch-scoped middleware is typed against its **layout** branch, whose params are only `_splat`.
 A guard that loads `/admin/reports/:id` must declare the param itself (`.params(schema)`) or require it
@@ -245,7 +245,7 @@ Each of those costs a hop on every future read. When two of them appear in the s
 them back into the route or the layout and revisit only when a third caller shows up.
 
 The test for a finished tree is a read, not a count: open any one route and its layout, and you should
-be able to answer *who may call this, what is validated, and what it writes* without opening a third
+be able to answer _who may call this, what is validated, and what it writes_ without opening a third
 file.
 
 ---

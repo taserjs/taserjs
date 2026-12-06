@@ -1,8 +1,8 @@
+import type { Root } from "fumadocs-core/page-tree";
 import { loader } from "fumadocs-core/source";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
 import { defineDocs } from "fumadocs-mdx/macro";
-import type { Root } from "fumadocs-core/page-tree";
 
 import { normalizeMdxForLlms } from "./llm-normalize";
 import { siteConfig } from "./metadata";
@@ -161,9 +161,7 @@ function indentFencedComments(markdown: string): string {
 export async function getLLMText(page: (typeof source)["$inferPage"]) {
   const processed = await page.data.getText("processed");
   const canonicalUrl = `${siteConfig.url}${page.url}`;
-  const body = indentFencedComments(
-    stripHeadingAnchors(normalizeMdxForLlms(processed)),
-  ).trim();
+  const body = indentFencedComments(stripHeadingAnchors(normalizeMdxForLlms(processed))).trim();
 
   return `# ${page.data.title}
 Canonical URL: ${canonicalUrl}

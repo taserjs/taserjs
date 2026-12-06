@@ -3,7 +3,7 @@
 Read when creating or naming a route file, choosing between a branch layout, a pathless group and a
 breakout route, or checking how a filename maps to a URL.
 
-For the decision about *which* resource URL to expose, read [structure.md](structure.md) first. This
+For the decision about _which_ resource URL to expose, read [structure.md](structure.md) first. This
 page covers how a chosen URL becomes a file.
 
 ---
@@ -13,16 +13,16 @@ page covers how a chosen URL becomes a file.
 A route file ends in `.<verb>.ts` (or `.tsx`). Its path from `routesDir` sets the URL, and its default
 export builds the endpoint from a literal path string that must match.
 
-| File (`src/routes/…`) | URL | Access |
-| :--- | :--- | :--- |
-| `index.get.ts` | `GET /` | — |
-| `reports.get.ts` | `GET /reports` | — |
-| `reports/index.get.ts` | `GET /reports` | Same as above; defining both is a collision |
-| `reports/$id.get.ts` | `GET /reports/:id` | `req.params.id` |
+| File (`src/routes/…`)       | URL                     | Access                                        |
+| :-------------------------- | :---------------------- | :-------------------------------------------- |
+| `index.get.ts`              | `GET /`                 | —                                             |
+| `reports.get.ts`            | `GET /reports`          | —                                             |
+| `reports/index.get.ts`      | `GET /reports`          | Same as above; defining both is a collision   |
+| `reports/$id.get.ts`        | `GET /reports/:id`      | `req.params.id`                               |
 | `posts/{-$category}.get.ts` | `GET /posts/:category?` | `req.params.category` (`string \| undefined`) |
-| `files/$.get.ts` | `GET /files/*` | `req.params._splat` |
-| `sitemap[.]xml.get.ts` | `GET /sitemap.xml` | Escaped literal dot |
-| `[_]health.get.ts` | `GET /_health` | Escaped literal underscore |
+| `files/$.get.ts`            | `GET /files/*`          | `req.params._splat`                           |
+| `sitemap[.]xml.get.ts`      | `GET /sitemap.xml`      | Escaped literal dot                           |
+| `[_]health.get.ts`          | `GET /_health`          | Escaped literal underscore                    |
 
 Dots and slashes are equivalent: `reports.$id.get.ts` and `reports/$id.get.ts` define the same endpoint.
 `[index].get.ts` serves `/index`, while `index.get.ts` serves `/`.
@@ -75,13 +75,13 @@ contracts work one method at a time, and a resource's verbs rarely share a body.
 A layout runs middleware once for a URL subtree. Any file without a verb suffix is a layout, and its
 builder ID is `"/<segment>/*"`.
 
-| File | Layout ID | Wraps |
-| :--- | :--- | :--- |
-| `$.ts` | `/*` | Every route in the app |
-| `admin.ts` or `admin/$.ts` | `/admin/*` | `/admin` and all its descendants |
-| `admin/billing.ts` | `/admin/billing/*` | Everything under `/admin/billing` |
-| `_authenticated.ts` | `/_authenticated/*` | Its subtree, with no URL segment added |
-| `orgs/$orgId.ts` | `/orgs/:orgId/*` | Everything under one org |
+| File                       | Layout ID           | Wraps                                  |
+| :------------------------- | :------------------ | :------------------------------------- |
+| `$.ts`                     | `/*`                | Every route in the app                 |
+| `admin.ts` or `admin/$.ts` | `/admin/*`          | `/admin` and all its descendants       |
+| `admin/billing.ts`         | `/admin/billing/*`  | Everything under `/admin/billing`      |
+| `_authenticated.ts`        | `/_authenticated/*` | Its subtree, with no URL segment added |
+| `orgs/$orgId.ts`           | `/orgs/:orgId/*`    | Everything under one org               |
 
 ```ts title="src/routes/admin.ts"
 import { t } from "@taserjs/router";
@@ -129,7 +129,7 @@ src/routes/
         └── $id.ts              t.layout("/_auth/items/:id/*")
 ```
 
-Reach for a pathless group when the guard is about *who is calling* and the routes do not share a
+Reach for a pathless group when the guard is about _who is calling_ and the routes do not share a
 URL prefix — `/me`, `/sessions`, `/notifications` all behind one session check. When the routes already
 share a prefix, a normal branch layout is simpler.
 
@@ -143,14 +143,14 @@ skipped segment still run.
 
 Verified chains, read from a generated `routes.gen.ts`:
 
-| File | URL | Layouts | Effect |
-| :--- | :--- | :--- | :--- |
-| `admin/reports.post.ts` | `POST /admin/reports` | `["/*", "/admin/*"]` | Normal |
-| `admin_/status.get.ts` | `GET /admin/status` | `["/*"]` | Skips `admin.ts` |
-| `admin_.health.get.ts` | `GET /admin/health` | `["/*"]` | Same chain, spelled flat |
-| `admin/health_.get.ts` | `GET /admin/health` | `["/*", "/admin/*"]` | **No effect** — no `health` layout exists |
-| `health_.get.ts` | `GET /health` | `[]` | Skips the root layout too |
-| `tasks/$id_.complete.patch.ts` | `PATCH /tasks/:id/complete` | `["/*", "/tasks/*"]` | Skips `tasks/$id.ts`, keeps `tasks.ts` |
+| File                           | URL                         | Layouts              | Effect                                    |
+| :----------------------------- | :-------------------------- | :------------------- | :---------------------------------------- |
+| `admin/reports.post.ts`        | `POST /admin/reports`       | `["/*", "/admin/*"]` | Normal                                    |
+| `admin_/status.get.ts`         | `GET /admin/status`         | `["/*"]`             | Skips `admin.ts`                          |
+| `admin_.health.get.ts`         | `GET /admin/health`         | `["/*"]`             | Same chain, spelled flat                  |
+| `admin/health_.get.ts`         | `GET /admin/health`         | `["/*", "/admin/*"]` | **No effect** — no `health` layout exists |
+| `health_.get.ts`               | `GET /health`               | `[]`                 | Skips the root layout too                 |
+| `tasks/$id_.complete.patch.ts` | `PATCH /tasks/:id/complete` | `["/*", "/tasks/*"]` | Skips `tasks/$id.ts`, keeps `tasks.ts`    |
 
 ```ts title="src/routes/admin_/status.get.ts"
 import { t } from "@taserjs/router";
@@ -179,15 +179,15 @@ Three rules keep this honest:
 Taser borrows TanStack's `segment_` spelling but binds it to an explicit `LayoutTree` key, so the two
 differ on leaf segments. Running TanStack's own generator over the same filenames:
 
-| File | TanStack Router | Taser.js |
-| :--- | :--- | :--- |
-| `admin/health_.tsx` | parent `admin`, id `/health_` | keeps `admin.ts` (no `health` layout to drop) |
-| `admin_/health.tsx` | parent `root`, path `/admin/health` | same URL, `admin.ts` skipped |
-| `posts_.$id.preview.tsx` | parent `root` — drops `posts.tsx` | same |
-| `tasks/$id_.complete.tsx` | drops `tasks/$id.tsx` | same |
+| File                      | TanStack Router                     | Taser.js                                      |
+| :------------------------ | :---------------------------------- | :-------------------------------------------- |
+| `admin/health_.tsx`       | parent `admin`, id `/health_`       | keeps `admin.ts` (no `health` layout to drop) |
+| `admin_/health.tsx`       | parent `root`, path `/admin/health` | same URL, `admin.ts` skipped                  |
+| `posts_.$id.preview.tsx`  | parent `root` — drops `posts.tsx`   | same                                          |
+| `tasks/$id_.complete.tsx` | drops `tasks/$id.tsx`               | same                                          |
 
 So on **leaf** segments TanStack's `_` still detaches the route from the parent, because the parent is
-whatever route *id* matches the remaining prefix. Taser instead requires a layout at the exact skipped
+whatever route _id_ matches the remaining prefix. Taser instead requires a layout at the exact skipped
 segment, which is why `admin/health_.get.ts` is inert here but would break out in TanStack. Both agree
 on the mid-segment and directory forms (`posts_.…`, `tasks/$id_.…`).
 
@@ -197,12 +197,12 @@ on the mid-segment and directory forms (`posts_.…`, `tasks/$id_.…`).
 
 `taser generate` fails with a named collision instead of picking a winner:
 
-| Message | Cause |
-| :--- | :--- |
+| Message                                                                               | Cause                                                                       |
+| :------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------- |
 | `Route collision detected: Method and path "GET /users" is defined in multiple files` | Two files map to one endpoint, e.g. `users.get.ts` and `users/index.get.ts` |
-| `Sibling layout collision: admin.ts and admin/$.ts both target /admin/*` | Both layout spellings for one branch |
-| `Invalid layout file … trailing underscores` | Breakout syntax used on a layout |
-| `Route path mismatch` | The literal path string disagrees with the file's location |
+| `Sibling layout collision: admin.ts and admin/$.ts both target /admin/*`              | Both layout spellings for one branch                                        |
+| `Invalid layout file … trailing underscores`                                          | Breakout syntax used on a layout                                            |
+| `Route path mismatch`                                                                 | The literal path string disagrees with the file's location                  |
 
 ---
 

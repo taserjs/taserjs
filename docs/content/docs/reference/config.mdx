@@ -35,12 +35,12 @@ export default defineConfig({
 
 ## 2. Options
 
-| Option | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `serverDir` | `string` | `"src"` | Directory that contains your server code. The generated entry is written inside it, so `tsconfig.json` with `"include": ["src/**/*"]` picks up its types automatically. |
-| `routesDir` | `string` | `"routes"` | Route directory, relative to `serverDir`. Files here map to HTTP endpoints and layouts. |
-| `outputDir` | `string` | `".taserjs"` | Where `routes.gen.ts` is written, relative to `serverDir`. Add it to `.gitignore`; it is rebuilt on every dev start. |
-| `app` | `string` | `"taser.ts"` | The application definition file, relative to `serverDir`. This is the module that default-exports `defineTaser(...)`. |
+| Option      | Type     | Default      | Description                                                                                                                                                             |
+| :---------- | :------- | :----------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `serverDir` | `string` | `"src"`      | Directory that contains your server code. The generated entry is written inside it, so `tsconfig.json` with `"include": ["src/**/*"]` picks up its types automatically. |
+| `routesDir` | `string` | `"routes"`   | Route directory, relative to `serverDir`. Files here map to HTTP endpoints and layouts.                                                                                 |
+| `outputDir` | `string` | `".taserjs"` | Where `routes.gen.ts` is written, relative to `serverDir`. Add it to `.gitignore`; it is rebuilt on every dev start.                                                    |
+| `app`       | `string` | `"taser.ts"` | The application definition file, relative to `serverDir`. This is the module that default-exports `defineTaser(...)`.                                                   |
 
 All four are resolved relative to `serverDir` except `serverDir` itself, which is relative to the project root.
 

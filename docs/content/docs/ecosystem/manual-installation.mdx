@@ -57,6 +57,7 @@ on top.
     </Tabs>
 
     Add `@taserjs/client` too if a frontend in the same repo will call this API with the typed client.
+
   </Step>
 
   <Step>
@@ -82,6 +83,7 @@ on top.
     The `start` script points at the serve shim the plugin emits during `vite build`. If you deploy
     through Nitro or a fullstack framework instead, that platform owns the entry point and `start` is
     unnecessary.
+
   </Step>
 
   <Step>
@@ -111,6 +113,7 @@ on top.
       `ctx.db` or `state.user` access becomes `Property does not exist on type '{}'`. See
       [Troubleshooting](/docs/reference/troubleshooting).
     </Callout>
+
   </Step>
 
   <Step>
@@ -127,6 +130,7 @@ on top.
 
     In dev the plugin installs middleware on the Vite server and watches `src/routes/`. In build it
     emits the app plus the `serve.mjs` shim.
+
   </Step>
 
   <Step>
@@ -148,6 +152,7 @@ on top.
 
     If your API lives somewhere else, change `serverDir` here rather than in plugin options. See
     [Config](/docs/reference/config) for the full option list.
+
   </Step>
 
   <Step>
@@ -168,6 +173,7 @@ on top.
 
     `boot` runs once at startup and holds long-lived singletons. `request` runs per request and holds
     request-scoped metadata.
+
   </Step>
 
   <Step>
@@ -183,6 +189,7 @@ on top.
 
     This file must default-export `defineTaser()`. It is deliberately uninstantiated: it imports no
     routes, so it is safe to load from tests and tooling.
+
   </Step>
 
   <Step>
@@ -205,6 +212,7 @@ on top.
     ```
 
     Run `pnpm exec taser generate` once if your editor needs the manifest before `pnpm dev` starts.
+
   </Step>
 </Steps>
 
@@ -225,6 +233,7 @@ containerized Node server with no application changes.
     ```
 
     The full preset list and per-platform recipes are in [Deployment](/docs/guides/deployment-and-testing/deployment).
+
   </Step>
 
   <Step>
@@ -242,6 +251,7 @@ containerized Node server with no application changes.
 
     Order matters: `taser()` must come before `nitro()` so Nitro receives the compiled app as its
     handler.
+
   </Step>
 
   <Step>
@@ -256,6 +266,7 @@ containerized Node server with no application changes.
     ```
 
     You can also override per build without editing the file: `NITRO_PRESET=node-server pnpm build`.
+
   </Step>
 </Steps>
 

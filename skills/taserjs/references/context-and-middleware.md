@@ -3,7 +3,7 @@
 Read when defining boot/request context, authoring or mounting middleware, cascading `state`,
 injecting services, or configuring cookies and the built-in middleware suite.
 
-For *where a guard belongs* in the route tree, read [structure.md](structure.md). This page is the
+For _where a guard belongs_ in the route tree, read [structure.md](structure.md). This page is the
 mechanics of each layer.
 
 ---
@@ -78,8 +78,8 @@ A layout must return a `Response`: `return next()` to continue, `return next({ .
 or a reply helper to short-circuit. Forgetting the `return` hands the handler's response ownership to
 nobody and the request hangs.
 
-Keep cross-cutting *infrastructure* on the root layout (security headers, cookies, CORS, body limits).
-Keep *authorization* on the branch that owns it (`admin.ts`, `_authenticated.ts`) — a guard on the root
+Keep cross-cutting _infrastructure_ on the root layout (security headers, cookies, CORS, body limits).
+Keep _authorization_ on the branch that owns it (`admin.ts`, `_authenticated.ts`) — a guard on the root
 layout either protects everything by accident or is bypassed by the next branch added.
 
 ---
@@ -88,10 +88,10 @@ layout either protects everything by accident or is bypassed by the next branch 
 
 Two channels, and keeping them apart is what removes `req.user as User` casts.
 
-| Channel | Call | Lands on | Use for |
-| :--- | :--- | :--- | :--- |
-| **State** | `next({ user })` | `state.user` | Serializable request data: IDs, roles, tenant keys, loaded records |
-| **Services** | `next.provide({ cookies })` | `cookies` (top-level arg) | Live objects and helpers: jars, clients, formatters |
+| Channel      | Call                        | Lands on                  | Use for                                                            |
+| :----------- | :-------------------------- | :------------------------ | :----------------------------------------------------------------- |
+| **State**    | `next({ user })`            | `state.user`              | Serializable request data: IDs, roles, tenant keys, loaded records |
+| **Services** | `next.provide({ cookies })` | `cookies` (top-level arg) | Live objects and helpers: jars, clients, formatters                |
 
 ```ts title="src/routes/admin.ts"
 import { t } from "@taserjs/router";
@@ -205,7 +205,7 @@ compile; `middleware("/admin/*")` does. `"/*"` is the root layout, `"/_authentic
 
 **A layout cannot mount middleware scoped to its own branch.** `middleware("/admin/*")` mounted inside
 `src/routes/admin.ts` makes the layout's type depend on itself and `tsc` reports `TS2502`/`TS7022`; the
-generated manifest inherits the same circularity. Mount such a guard from a *sibling* branch's layout or
+generated manifest inherits the same circularity. Mount such a guard from a _sibling_ branch's layout or
 from a route below it, or drop the branch argument and cascade state explicitly:
 
 ```ts title="src/middleware/auth.ts"
@@ -227,6 +227,7 @@ ancestor is not the mounted layout:
 
 ```ts title="src/routes/admin/billing.ts"
 import { t } from "@taserjs/router";
+
 import { requirePaidPlan } from "../../middleware/plan.js";
 
 export default t.layout("/admin/billing/*").use(requirePaidPlan);
@@ -280,18 +281,18 @@ documented contract — update `.returns()` maps and client types with it.
 
 Each is a plain `MiddlewareDefinition`: mount with `.use()`, on a layout or a route.
 
-| Middleware | Import (`@taserjs/router/middleware/…`) | Provides / does |
-| :--- | :--- | :--- |
-| `cors(options?)` | `cors` | CORS headers |
-| `cookie(options?)` | `cookie` | `{ cookies }` jar via `next.provide`; flushes `Set-Cookie` |
-| `csrf(options?)` | `csrf` | Origin / Sec-Fetch-Site checks |
-| `bodyLimit({ maxSize })` | `body-limit` | `413` above the byte cap |
-| `secureHeaders()` | `secure-headers` | CSP, HSTS, `X-Frame-Options`, … |
-| `etag(options?)` | `etag` | `ETag` + `304` |
-| `timing(options?)` | `timing` | `Server-Timing` |
-| `compress(options?)` | `compress` | gzip / deflate |
-| `jwt({ secret, alg })` | `jwt` | Verifies HS* tokens → `state.jwtPayload`; also exports `sign`, `verify`, `decode` |
-| `jwk({ jwks_uri, alg })` | `jwk` | Verifies RS*/ES* tokens → `state.jwtPayload` |
+| Middleware               | Import (`@taserjs/router/middleware/…`) | Provides / does                                                                   |
+| :----------------------- | :-------------------------------------- | :-------------------------------------------------------------------------------- |
+| `cors(options?)`         | `cors`                                  | CORS headers                                                                      |
+| `cookie(options?)`       | `cookie`                                | `{ cookies }` jar via `next.provide`; flushes `Set-Cookie`                        |
+| `csrf(options?)`         | `csrf`                                  | Origin / Sec-Fetch-Site checks                                                    |
+| `bodyLimit({ maxSize })` | `body-limit`                            | `413` above the byte cap                                                          |
+| `secureHeaders()`        | `secure-headers`                        | CSP, HSTS, `X-Frame-Options`, …                                                   |
+| `etag(options?)`         | `etag`                                  | `ETag` + `304`                                                                    |
+| `timing(options?)`       | `timing`                                | `Server-Timing`                                                                   |
+| `compress(options?)`     | `compress`                              | gzip / deflate                                                                    |
+| `jwt({ secret, alg })`   | `jwt`                                   | Verifies HS* tokens → `state.jwtPayload`; also exports `sign`, `verify`, `decode` |
+| `jwk({ jwks_uri, alg })` | `jwk`                                   | Verifies RS*/ES* tokens → `state.jwtPayload`                                      |
 
 `jwk()` requires an explicit asymmetric `alg` allow-list; `jwt()` defaults to `"HS256"`. Narrowing `alg`
 to what your identity provider actually signs with blocks algorithm-confusion attacks.
@@ -332,9 +333,9 @@ export default t.post("/session").handler(async ({ cookies }) => {
 import { t } from "@taserjs/router";
 import { requestId } from "hono/request-id";
 
-export default t.layout("/*").use(
-  t.hono(requestId(), (c, next) => next({ honoRequestId: c.get("requestId") })),
-);
+export default t
+  .layout("/*")
+  .use(t.hono(requestId(), (c, next) => next({ honoRequestId: c.get("requestId") })));
 ```
 
 ---

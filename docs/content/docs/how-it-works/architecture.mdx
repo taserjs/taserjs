@@ -35,12 +35,12 @@ The naming rules are covered exhaustively in [File Conventions](/docs/reference/
 
 ## 2. Two Layers: Definition vs. Runtime
 
-Taser.js separates *declaring* an application from *compiling* one.
+Taser.js separates _declaring_ an application from _compiling_ one.
 
-| Layer | File | Produced by | Contains |
-| :--- | :--- | :--- | :--- |
-| **Application Definition** | `src/taser.ts` | you | `context`, `basePath`, `.onError()`, `.notFound()`, response options |
-| **Generated Runtime Entry** | `src/.taserjs/routes.gen.ts` | `@taserjs/plugin` or `@taserjs/cli` | The runnable `app`, route manifest, and ambient types |
+| Layer                       | File                         | Produced by                         | Contains                                                             |
+| :-------------------------- | :--------------------------- | :---------------------------------- | :------------------------------------------------------------------- |
+| **Application Definition**  | `src/taser.ts`               | you                                 | `context`, `basePath`, `.onError()`, `.notFound()`, response options |
+| **Generated Runtime Entry** | `src/.taserjs/routes.gen.ts` | `@taserjs/plugin` or `@taserjs/cli` | The runnable `app`, route manifest, and ambient types                |
 
 ### The Application Definition
 

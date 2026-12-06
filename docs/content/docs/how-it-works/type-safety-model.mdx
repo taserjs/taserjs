@@ -23,6 +23,7 @@ export default t.post("/admin/reports").handler(({ state }) => { ... });
 If you've used **TanStack Router**, you've seen this exact pattern (`createFileRoute('/admin/reports')`). TypeScript cannot inspect the host filesystem directly during typechecking, so the literal string `"/admin/reports"` acts as the **compile-time anchor** linking this file to its entry in `src/.taserjs/routes.gen.ts`.
 
 In practice, you never maintain this string manually:
+
 - Creating an empty route file while `pnpm dev` is running auto-scaffolds the synced `t.<verb>("...")` boilerplate.
 - Running `taser generate` fills in empty files and flags any mismatch between a file's disk path and its literal string.
 
@@ -37,6 +38,7 @@ In `src/.taserjs/routes.gen.ts`, `@taserjs/plugin` emits an ambient `LayoutHiera
 ```
 
 When you write `t.post("/admin/reports")`, TypeScript walks `LayoutHierarchy` upward at the type level and unions/merges:
+
 - Every ancestor layout's `state` patches (`next({ user })`)
 - Every ancestor layout's `next.provide` services (`{ cookies }`)
 - Every ancestor layout's validated input schemas (`.params()`, `.query()`, `.body()`)
@@ -50,16 +52,18 @@ The result flows directly into `.handler(({ req, ctx, state, ...services }) => .
 Two compile-time guardrails prevent entire classes of middleware bugs:
 
 ### Branch-Scoped `middleware()` & `.requires<>()`
+
 When you define `middleware("/admin/*", ...)` (or declare `.requires<{ state: { orgId: string } }>()`), TypeScript binds that middleware to the `/admin/*` branch or required facets. Mounting it on a public route is a **compile error in `tsc`**, not a runtime `undefined` crash in production.
 
 ### Phased `RouteBuilder` Lockout
+
 A `RouteBuilder` progresses through three strict phases:
 
 1. **Middleware Phase (`.use(...)`)**: Must come first.
 2. **Schema & Contract Phase (`.params()`, `.query()`, `.body()`, `.returns()`)**: Once any schema or `.returns()` is chained, `.use()` is **removed from the type** (locked out).
 3. **Handler Phase (`.handler(...)`)**: Terminal step.
 
-Locking `.use()` after schemas guarantees that middleware always runs *before* terminal route validation, and that middleware-provided `state` is always available when schemas or handlers execute.
+Locking `.use()` after schemas guarantees that middleware always runs _before_ terminal route validation, and that middleware-provided `state` is always available when schemas or handlers execute.
 
 ---
 

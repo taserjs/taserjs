@@ -148,13 +148,13 @@ describe("GET /users/:id", () => {
 });
 ```
 
-Asserting `path: ["id"]` pins the *facet* that failed, not just the status. If you customise the envelope in a layout, update the assertion to your shape — see [Error Handling](/docs/guides/responses/error-handling).
+Asserting `path: ["id"]` pins the _facet_ that failed, not just the status. If you customise the envelope in a layout, update the assertion to your shape — see [Error Handling](/docs/guides/responses/error-handling).
 
 ---
 
 ## 5. Test Auth Boundaries
 
-Layout middleware is the security perimeter, so test both sides of it: the rejection *and* the success path that proves the guard is actually mounted.
+Layout middleware is the security perimeter, so test both sides of it: the rejection _and_ the success path that proves the guard is actually mounted.
 
 ```ts title="tests/admin-reports.test.ts"
 import { describe, expect, it } from "vitest";
@@ -228,8 +228,8 @@ This works because `createTaserApp(manifest, taser)` accepts any definition. You
 <Callout type="warn" title="Override at the definition, not with module mocks">
   Avoid `vi.mock("@taserjs/router")` or mocking your context module. Those leave the real
   `createContext()` wiring untested and hide mistakes in the boot function itself. If a stub needs
-  many methods, that is a signal the handler is doing too much — extract it per
-  [Helper Extraction](/docs/guides/data-flow/helper-extraction).
+  many methods, that is a signal the handler is doing too much — extract it per [Helper
+  Extraction](/docs/guides/data-flow/helper-extraction).
 </Callout>
 
 If a service is injected per request rather than at boot, test it through the middleware that provides it — for example by asserting the `Set-Cookie` header that `cookie()` produces — instead of reaching into `ctx`.
@@ -238,7 +238,7 @@ If a service is injected per request rather than at boot, test it through the mi
 
 ## 7. Assert Response Contracts
 
-`.returns()` is enforced by `tsc`, so the compile step already guards payload shape. Runtime validation is a separate opt-in check, and the useful thing to test is the *contract itself*:
+`.returns()` is enforced by `tsc`, so the compile step already guards payload shape. Runtime validation is a separate opt-in check, and the useful thing to test is the _contract itself_:
 
 ```ts title="tests/profile.test.ts"
 import { expect, it } from "vitest";
@@ -266,13 +266,13 @@ Keep `response.validate` off in tests unless you are specifically testing valida
 
 ## 8. What to Cover, Per Route
 
-| Layer | Assert | Why |
-| :--- | :--- | :--- |
-| Path & method | `404` for a missing route | Catches a renamed file that silently moved the URL |
-| Input schemas | `422` for each invalid facet | Locks the API surface |
-| Layout guards | `401`/`403` without credentials | Proves the guard is mounted on the right branch |
-| Happy path | `2xx` and a payload assertion | Proves `state` and `ctx` reach the handler |
-| Error path | The `.onError()` output | Proves unhandled errors don't leak internals |
+| Layer         | Assert                          | Why                                                |
+| :------------ | :------------------------------ | :------------------------------------------------- |
+| Path & method | `404` for a missing route       | Catches a renamed file that silently moved the URL |
+| Input schemas | `422` for each invalid facet    | Locks the API surface                              |
+| Layout guards | `401`/`403` without credentials | Proves the guard is mounted on the right branch    |
+| Happy path    | `2xx` and a payload assertion   | Proves `state` and `ctx` reach the handler         |
+| Error path    | The `.onError()` output         | Proves unhandled errors don't leak internals       |
 
 Not worth unit-testing inside Taser.js: the routing table (the generated manifest already encodes it), or the 4-way facet splitting (covered by `tsc`).
 

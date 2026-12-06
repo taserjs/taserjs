@@ -28,13 +28,13 @@ export const api = createClient<AppManifest>({
 });
 ```
 
-| Option | Type | Notes |
-| :--- | :--- | :--- |
-| `baseUrl` | `string` | Prefix for every request; defaults to `""` (same origin) |
-| `headers` | `Record<string, string> \| (() => Record<string, string> \| Promise<Record<string, string>>)` | Static or async resolver |
-| `fetch` | `typeof fetch` | Defaults to `globalThis.fetch`; override for in-process tests |
-| `onRequest` | `(req: Request) => Request \| Response \| void \| Promise<…>` | Mutate or short-circuit before dispatch |
-| `onResponse` | `(res: Response, req: Request) => Response \| void \| Promise<…>` | Inspect or replace the response |
+| Option       | Type                                                                                          | Notes                                                         |
+| :----------- | :-------------------------------------------------------------------------------------------- | :------------------------------------------------------------ |
+| `baseUrl`    | `string`                                                                                      | Prefix for every request; defaults to `""` (same origin)      |
+| `headers`    | `Record<string, string> \| (() => Record<string, string> \| Promise<Record<string, string>>)` | Static or async resolver                                      |
+| `fetch`      | `typeof fetch`                                                                                | Defaults to `globalThis.fetch`; override for in-process tests |
+| `onRequest`  | `(req: Request) => Request \| Response \| void \| Promise<…>`                                 | Mutate or short-circuit before dispatch                       |
+| `onResponse` | `(res: Response, req: Request) => Response \| void \| Promise<…>`                             | Inspect or replace the response                               |
 
 Per call, a second argument overrides `headers`, `fetch`, and `init` (`{ signal, credentials, … }`).
 
@@ -64,14 +64,14 @@ await api.reports._id.$delete({ param: { id: "rep_123" } });
 
 Naming rules the proxy applies:
 
-| URL | Property access |
-| :--- | :--- |
-| `/` | `api.$get()` |
-| `/admin/reports` | `api.admin.reports.$get()` |
-| `/reports/:id` | `api.reports._id.$get({ param: { id } })` |
-| `/files/*` | `api.files._splat.$get({ param: { _splat: "a/b.txt" } })` |
-| `/.well-known/jwks` | `api.$well_known.jwks.$get()` |
-| `/audit-events` | `api.audit_events.$get()` |
+| URL                 | Property access                                                    |
+| :------------------ | :----------------------------------------------------------------- |
+| `/`                 | `api.$get()`                                                       |
+| `/admin/reports`    | `api.admin.reports.$get()`                                         |
+| `/reports/:id`      | `api.reports._id.$get({ param: { id } })`                          |
+| `/files/*`          | `api.files._splat.$get({ param: { _splat: "a/b.txt" } })`          |
+| `/.well-known/jwks` | `api.$well_known.jwks.$get()`                                      |
+| `/audit-events`     | `api.audit_events.$get()`                                          |
 | `/posts/:category?` | `api.posts[":category?"].$get({ param: { "category?": "news" } })` |
 
 `param` keys are the bare parameter names — `_id` is the property, `id` is the key. Calling a dynamic

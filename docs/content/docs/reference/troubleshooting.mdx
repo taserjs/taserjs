@@ -13,13 +13,13 @@ or an HTTP response. Start by searching this page for the exact text.
 
 ## 1. `taser generate` Errors
 
-| Message | Cause | Fix |
-| :--- | :--- | :--- |
-| `Route path mismatch: file resolves to "/x" but exports t.get("/y")` | The literal path string disagrees with the file's location. | Make them identical, or delete the string and re-run `taser generate --watch` to regenerate it. |
-| `Invalid layout file: Layout files cannot have trailing underscores` | You used `segment_` breakout syntax on a layout. Breakouts are route-only. | Move the `_` onto the route's path segment (`admin_/health.get.ts`), or use a pathless group (`_auth.ts`) for parallel chains. |
-| `Bracket syntax "[...]" is exclusively reserved for literal character escaping` | You came from another router and wrote `[...slug]`. | Use `$.get.ts` for a catch-all splat, or `$slug.get.ts` for a single dynamic segment. |
-| `Duplicate route: /users defined by both users.get.ts and users/$id.get.ts` | Flat and nested forms of the same endpoint both exist. | Keep one. Dots and folders are equivalent, so defining both is always a collision. |
-| `Sibling layout collision: admin.ts and admin/$.ts both target /admin/*` | Two ways of declaring the same branch layout. | Keep exactly one of them. |
+| Message                                                                         | Cause                                                                      | Fix                                                                                                                            |
+| :------------------------------------------------------------------------------ | :------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
+| `Route path mismatch: file resolves to "/x" but exports t.get("/y")`            | The literal path string disagrees with the file's location.                | Make them identical, or delete the string and re-run `taser generate --watch` to regenerate it.                                |
+| `Invalid layout file: Layout files cannot have trailing underscores`            | You used `segment_` breakout syntax on a layout. Breakouts are route-only. | Move the `_` onto the route's path segment (`admin_/health.get.ts`), or use a pathless group (`_auth.ts`) for parallel chains. |
+| `Bracket syntax "[...]" is exclusively reserved for literal character escaping` | You came from another router and wrote `[...slug]`.                        | Use `$.get.ts` for a catch-all splat, or `$slug.get.ts` for a single dynamic segment.                                          |
+| `Duplicate route: /users defined by both users.get.ts and users/$id.get.ts`     | Flat and nested forms of the same endpoint both exist.                     | Keep one. Dots and folders are equivalent, so defining both is always a collision.                                             |
+| `Sibling layout collision: admin.ts and admin/$.ts both target /admin/*`        | Two ways of declaring the same branch layout.                              | Keep exactly one of them.                                                                                                      |
 
 <Callout type="info" title="Regenerate before you diagnose anything else">
   `routes.gen.ts` is generated and is not committed. A stale or missing manifest produces confusing
@@ -110,20 +110,20 @@ jwk({ jwks_uri: "https://.../.well-known/jwks.json", alg: ["RS256"] });
 
 ## 3. Runtime Responses
 
-| Response | Where it comes from | Fix |
-| :--- | :--- | :--- |
-| `404` on a route you just added | Stale manifest, or the file has no recognised verb suffix. | Check the suffix is one of `.get/.post/.put/.patch/.delete/.options/.query/.any/.all`, then regenerate. |
-| `415 Unsupported Media Type` on a `POST` | The request `Content-Type` does not match the declared `.body()` mode. | Send the matching header, or relax the mode to `"raw"`. |
-| `422` with `{ errors: [...] }` | A `.params()`, `.query()`, or `.body()` schema rejected the input. | Read `errors[]`; it is the Standard Schema issue list, with `path` and `message` per issue. |
-| `500` with `ResponseValidationError` | `.returns()` declared a shape the handler did not produce. | Fix the handler, or correct the schema. This bypasses `.onError()`. |
-| `401`/`403` that you did not write | A layout or built-in auth middleware short-circuited. | Confirm the layout is mounted on the right branch, and check the token `alg`. |
-| Handler never runs, response is the middleware's | A middleware returned without calling `next()`. | A middleware must `return next(...)` to continue the pipeline. |
+| Response                                         | Where it comes from                                                    | Fix                                                                                                     |
+| :----------------------------------------------- | :--------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
+| `404` on a route you just added                  | Stale manifest, or the file has no recognised verb suffix.             | Check the suffix is one of `.get/.post/.put/.patch/.delete/.options/.query/.any/.all`, then regenerate. |
+| `415 Unsupported Media Type` on a `POST`         | The request `Content-Type` does not match the declared `.body()` mode. | Send the matching header, or relax the mode to `"raw"`.                                                 |
+| `422` with `{ errors: [...] }`                   | A `.params()`, `.query()`, or `.body()` schema rejected the input.     | Read `errors[]`; it is the Standard Schema issue list, with `path` and `message` per issue.             |
+| `500` with `ResponseValidationError`             | `.returns()` declared a shape the handler did not produce.             | Fix the handler, or correct the schema. This bypasses `.onError()`.                                     |
+| `401`/`403` that you did not write               | A layout or built-in auth middleware short-circuited.                  | Confirm the layout is mounted on the right branch, and check the token `alg`.                           |
+| Handler never runs, response is the middleware's | A middleware returned without calling `next()`.                        | A middleware must `return next(...)` to continue the pipeline.                                          |
 
 <Callout type="warn" title="Validation errors never reach .onError()">
   `ValidationError`, `ResponseValidationError`, and `UnsupportedMediaTypeError` are answered with
   built-in envelopes before your `.onError()` handler runs. To reshape them, catch them in a layout
-  middleware with `try/catch` around `await next()`. See
-  [Error Handling](/docs/guides/responses/error-handling).
+  middleware with `try/catch` around `await next()`. See [Error
+  Handling](/docs/guides/responses/error-handling).
 </Callout>
 
 ---
@@ -160,13 +160,13 @@ than a bare `new Response(...)`.
 
 ## 5. Deployment Errors
 
-| Symptom | Cause | Fix |
-| :--- | :--- | :--- |
-| `process is not defined` on Workers | Boot context touched `process.env` in a non-Node runtime. | Read configuration through the platform binding, and keep `process.env` use behind a Node-only host. |
-| Express or Fastify host fails on `cloudflare-module` | Node HTTP APIs are unavailable in `workerd`. | Use a Fetch-native host (`hono`, `elysia`), or deploy with `node-server`. |
-| `routes.gen.ts` missing in CI | It is generated and git-ignored. | Run `taser generate && tsc --noEmit` as the CI gate, not `tsc` alone. |
-| Cookies silently not set | No `cookie({ secret })` on an ancestor layout. | Mount the cookie middleware on the layout that wraps the route. |
-| Signed cookies invalid after deploy | The secret changed between environments, or is under 32 bytes. | Set one stable 32+ byte secret per environment. |
+| Symptom                                              | Cause                                                          | Fix                                                                                                  |
+| :--------------------------------------------------- | :------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------- |
+| `process is not defined` on Workers                  | Boot context touched `process.env` in a non-Node runtime.      | Read configuration through the platform binding, and keep `process.env` use behind a Node-only host. |
+| Express or Fastify host fails on `cloudflare-module` | Node HTTP APIs are unavailable in `workerd`.                   | Use a Fetch-native host (`hono`, `elysia`), or deploy with `node-server`.                            |
+| `routes.gen.ts` missing in CI                        | It is generated and git-ignored.                               | Run `taser generate && tsc --noEmit` as the CI gate, not `tsc` alone.                                |
+| Cookies silently not set                             | No `cookie({ secret })` on an ancestor layout.                 | Mount the cookie middleware on the layout that wraps the route.                                      |
+| Signed cookies invalid after deploy                  | The secret changed between environments, or is under 32 bytes. | Set one stable 32+ byte secret per environment.                                                      |
 
 ---
 

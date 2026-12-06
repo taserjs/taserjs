@@ -10,9 +10,9 @@ A layout that authenticates but cannot tell its children who the user is has sol
 
 There are two channels, and keeping them separate is what avoids `req.user as User` casts.
 
-| Channel | Call | Lands on | Use for |
-| :--- | :--- | :--- | :--- |
-| **State** | `next({ user })` | `state.user` | Serializable request data |
+| Channel      | Call                        | Lands on              | Use for                        |
+| :----------- | :-------------------------- | :-------------------- | :----------------------------- |
+| **State**    | `next({ user })`            | `state.user`          | Serializable request data      |
 | **Services** | `next.provide({ cookies })` | `cookies` (top-level) | Live objects, helpers, clients |
 
 ---
@@ -93,11 +93,11 @@ return jar.flush(await next.provide({ cookies: jar }));
 
 ## 3. Why Two Channels?
 
-| Question | Answer | Channel |
-| :--- | :--- | :--- |
-| Does it exist on every route? | Yes | `ctx` via `createContext` |
-| Does it only exist after a guard passes? | Yes | `state` |
-| Is it a live object or helper? | Yes | services via `next.provide` |
+| Question                                 | Answer | Channel                     |
+| :--------------------------------------- | :----- | :-------------------------- |
+| Does it exist on every route?            | Yes    | `ctx` via `createContext`   |
+| Does it only exist after a guard passes? | Yes    | `state`                     |
+| Is it a live object or helper?           | Yes    | services via `next.provide` |
 
 Putting a live database client on `state` would make every `state` shape non-serializable and blur what a "logged in user" means. Keeping them apart means `state` stays plain data, while services stay interchangeable.
 

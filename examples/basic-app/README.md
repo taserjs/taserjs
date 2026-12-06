@@ -37,13 +37,13 @@ verbs left to the HTTP method.
 
 ## Scripts
 
-| Script | What it does |
-| :--- | :--- |
-| `pnpm dev` | Vite dev server with HMR over `src/routes/`. |
-| `pnpm build` | Production build into `dist/`. |
-| `pnpm start` | Run the built server (`node dist/serve.mjs`). |
-| `pnpm typecheck` | Regenerate the manifest, then `tsc --noEmit`. |
-| `pnpm test` | Regenerate the manifest, then run the docs-contract tests. |
+| Script           | What it does                                               |
+| :--------------- | :--------------------------------------------------------- |
+| `pnpm dev`       | Vite dev server with HMR over `src/routes/`.               |
+| `pnpm build`     | Production build into `dist/`.                             |
+| `pnpm start`     | Run the built server (`node dist/serve.mjs`).              |
+| `pnpm typecheck` | Regenerate the manifest, then `tsc --noEmit`.              |
+| `pnpm test`      | Regenerate the manifest, then run the docs-contract tests. |
 
 ## Why this app is typechecked in CI
 

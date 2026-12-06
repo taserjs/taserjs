@@ -15,13 +15,13 @@ Three of the options on this page — `.onError()`, `.notFound()`, and the `resp
 
 ## 1. Which Errors Reach `.onError()`?
 
-| Error | Default Status | Response body | Reaches `.onError()`? |
-| :--- | :--- | :--- | :--- |
-| `ValidationError` (input schemas) | `422` | `{ "errors": [...] }` | No (built-in JSON envelope) |
-| `ResponseValidationError` (`.returns()`) | `500` | built-in JSON envelope | No (built-in JSON envelope) |
-| `UnsupportedMediaTypeError` | `415` | built-in JSON envelope | No (built-in JSON envelope) |
-| Thrown `Response` | As thrown | as returned | No (returned as-is) |
-| Unhandled `Error` / domain exceptions | `500` (or custom) | your `.onError()` output | **Yes** |
+| Error                                    | Default Status    | Response body            | Reaches `.onError()`?       |
+| :--------------------------------------- | :---------------- | :----------------------- | :-------------------------- |
+| `ValidationError` (input schemas)        | `422`             | `{ "errors": [...] }`    | No (built-in JSON envelope) |
+| `ResponseValidationError` (`.returns()`) | `500`             | built-in JSON envelope   | No (built-in JSON envelope) |
+| `UnsupportedMediaTypeError`              | `415`             | built-in JSON envelope   | No (built-in JSON envelope) |
+| Thrown `Response`                        | As thrown         | as returned              | No (returned as-is)         |
+| Unhandled `Error` / domain exceptions    | `500` (or custom) | your `.onError()` output | **Yes**                     |
 
 ---
 
@@ -99,8 +99,9 @@ export default defineTaser()
   `.onError((error, req) => Response)` receives `TaserRequest` (`method`, `path`, `params`,
   `query`, `headers`, `url`, `raw`), not the full `ctx` facet.
 
-  `error` is typed `unknown`, because anything can be thrown. Narrow it with `instanceof` before
-  reading `.message`; under `strict`, bare `error.message` is a type error.
+`error` is typed `unknown`, because anything can be thrown. Narrow it with `instanceof` before
+reading `.message`; under `strict`, bare `error.message` is a type error.
+
 </Callout>
 
 ---

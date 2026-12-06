@@ -16,19 +16,19 @@ pnpm create taserjs@latest my-app --framework none --preset node-server --valida
 
 ## 1. Flags
 
-| Flag | Values | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `--framework`, `-f` | `none`, `vite`, `nextjs`, `nuxt`, `sveltekit`, `react-router`, `tanstack-start`, `tanstack-router` | prompted | Base project. `none` is a standalone API. |
-| `--template`, `-t` | `react`, `vue`, `svelte`, `solid`, `preact` | prompted | UI template, only for `--framework vite`. The scaffolder appends `-ts` to the create-vite template id. |
-| `--preset`, `-p` | `none`, `node-server`, `cloudflare-module`, `vercel`, `netlify`, `aws-lambda`, or any Nitro preset | `node-server` | Nitro deployment target. `none` skips Nitro entirely and builds with plain Vite. |
-| `--host` | `none`, `express`, `fastify`, `hono`, `elysia` | `none` | Generates a host pass-through entry next to an existing server. API-only and Vite projects only. |
-| `--validator`, `-v` | `zod`, `valibot`, `arktype`, `none` | `zod` | Standard Schema validator added to the scaffold, plus a sample schema. |
-| `--db` | `drizzle`, `prisma`, `kysely`, `none` | `none` | Database addon. Writes a client module and a starter schema, and wires it into `createContext()` boot. |
-| `--driver` | `sqlite`, `postgres`, `mysql` | driver for the selected ORM | Database driver used by the `--db` addon. Required when `--db` is not `none`. |
-| `--logger`, `-l` | `pino`, `winston`, `none` | `none` | Logger addon, wired into `ctx.logger` in boot context. |
-| `--skill` | boolean | `true` | Install the Taser.js agent skill with the `skills` CLI. Pass `--no-skill` to skip. |
-| `--skip-install` | boolean | `false` | Skip dependency installation. Does not skip the agent skill. |
-| `--yes`, `-y` | boolean | `false` | Accept defaults for anything not passed explicitly. |
+| Flag                | Values                                                                                             | Default                     | Description                                                                                            |
+| :------------------ | :------------------------------------------------------------------------------------------------- | :-------------------------- | :----------------------------------------------------------------------------------------------------- |
+| `--framework`, `-f` | `none`, `vite`, `nextjs`, `nuxt`, `sveltekit`, `react-router`, `tanstack-start`, `tanstack-router` | prompted                    | Base project. `none` is a standalone API.                                                              |
+| `--template`, `-t`  | `react`, `vue`, `svelte`, `solid`, `preact`                                                        | prompted                    | UI template, only for `--framework vite`. The scaffolder appends `-ts` to the create-vite template id. |
+| `--preset`, `-p`    | `none`, `node-server`, `cloudflare-module`, `vercel`, `netlify`, `aws-lambda`, or any Nitro preset | `node-server`               | Nitro deployment target. `none` skips Nitro entirely and builds with plain Vite.                       |
+| `--host`            | `none`, `express`, `fastify`, `hono`, `elysia`                                                     | `none`                      | Generates a host pass-through entry next to an existing server. API-only and Vite projects only.       |
+| `--validator`, `-v` | `zod`, `valibot`, `arktype`, `none`                                                                | `zod`                       | Standard Schema validator added to the scaffold, plus a sample schema.                                 |
+| `--db`              | `drizzle`, `prisma`, `kysely`, `none`                                                              | `none`                      | Database addon. Writes a client module and a starter schema, and wires it into `createContext()` boot. |
+| `--driver`          | `sqlite`, `postgres`, `mysql`                                                                      | driver for the selected ORM | Database driver used by the `--db` addon. Required when `--db` is not `none`.                          |
+| `--logger`, `-l`    | `pino`, `winston`, `none`                                                                          | `none`                      | Logger addon, wired into `ctx.logger` in boot context.                                                 |
+| `--skill`           | boolean                                                                                            | `true`                      | Install the Taser.js agent skill with the `skills` CLI. Pass `--no-skill` to skip.                     |
+| `--skip-install`    | boolean                                                                                            | `false`                     | Skip dependency installation. Does not skip the agent skill.                                           |
+| `--yes`, `-y`       | boolean                                                                                            | `false`                     | Accept defaults for anything not passed explicitly.                                                    |
 
 ---
 

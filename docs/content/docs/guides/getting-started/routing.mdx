@@ -32,17 +32,17 @@ While `pnpm dev` runs, creating an empty route file auto-fills the matching `t.<
 
 ## 2. Verb Suffixes
 
-| Suffix | Method | Notes |
-| :--- | :--- | :--- |
-| `.get.ts` | `GET` | |
-| `.post.ts` | `POST` | |
-| `.put.ts` | `PUT` | |
-| `.patch.ts` | `PATCH` | |
-| `.delete.ts` | `DELETE` | |
-| `.options.ts` | `OPTIONS` | |
-| `.query.ts` | `QUERY` | Standard safe, idempotent method with a request body |
-| `.any.ts` | Explicit list | Matches an explicit list of verbs via `t.any(path, methods)` |
-| `.all.ts` | `*` (All) | Matches every HTTP verb via `t.all(path)` |
+| Suffix        | Method        | Notes                                                        |
+| :------------ | :------------ | :----------------------------------------------------------- |
+| `.get.ts`     | `GET`         |                                                              |
+| `.post.ts`    | `POST`        |                                                              |
+| `.put.ts`     | `PUT`         |                                                              |
+| `.patch.ts`   | `PATCH`       |                                                              |
+| `.delete.ts`  | `DELETE`      |                                                              |
+| `.options.ts` | `OPTIONS`     |                                                              |
+| `.query.ts`   | `QUERY`       | Standard safe, idempotent method with a request body         |
+| `.any.ts`     | Explicit list | Matches an explicit list of verbs via `t.any(path, methods)` |
+| `.all.ts`     | `*` (All)     | Matches every HTTP verb via `t.all(path)`                    |
 
 Each builder is also available as a function: `t.get`, `t.post`, `t.put`, `t.patch`, `t.delete`, `t.options`, `t.query`, `t.any`, `t.all`.
 
@@ -50,11 +50,11 @@ Each builder is also available as a function: `t.get`, `t.post`, `t.put`, `t.pat
 
 ## 3. Path Parameters
 
-| Kind | Filename | URL | Access |
-| :--- | :--- | :--- | :--- |
-| Required | `users/$id.get.ts` | `GET /users/:id` | `req.params.id` |
-| Optional | `posts/{-$category}.get.ts` | `GET /posts/:category?` | `req.params.category` (`string \| undefined`) |
-| Catch-all | `files/$.get.ts` | `GET /files/*` | `req.params._splat` |
+| Kind      | Filename                    | URL                     | Access                                        |
+| :-------- | :-------------------------- | :---------------------- | :-------------------------------------------- |
+| Required  | `users/$id.get.ts`          | `GET /users/:id`        | `req.params.id`                               |
+| Optional  | `posts/{-$category}.get.ts` | `GET /posts/:category?` | `req.params.category` (`string \| undefined`) |
+| Catch-all | `files/$.get.ts`            | `GET /files/*`          | `req.params._splat`                           |
 
 ```ts title="src/routes/users/$id.get.ts"
 export default t.get("/users/:id").handler(({ req }) => {
@@ -81,12 +81,10 @@ Use a dedicated suffix when one path needs to answer several verbs from a single
 import { t } from "@taserjs/router";
 import { json } from "@taserjs/router/reply";
 
-export default t
-  .any("/webhooks/stripe", ["GET", "POST"])
-  .handler(({ req }) => {
-    if (req.method === "GET") return json({ status: "webhook endpoint active" });
-    return json({ received: true }, { status: 202 });
-  });
+export default t.any("/webhooks/stripe", ["GET", "POST"]).handler(({ req }) => {
+  if (req.method === "GET") return json({ status: "webhook endpoint active" });
+  return json({ received: true }, { status: 202 });
+});
 ```
 
 **`t.all(path)`** — every verb. Use it as a subtree fallback, not as a substitute for `t.any()`:
@@ -100,7 +98,7 @@ export default t.all("/proxy/*").handler(({ req }) => {
 });
 ```
 
-Both produce terminal routes with their own `.handler()`. To run logic for a subtree *with* cascading state, use a [Layout](/docs/guides/pipeline/layouts) instead.
+Both produce terminal routes with their own `.handler()`. To run logic for a subtree _with_ cascading state, use a [Layout](/docs/guides/pipeline/layouts) instead.
 
 ---
 

@@ -12,11 +12,11 @@ icon: Wrench
 
 These are the errors Taser.js raises itself. Catching them is how you customise envelopes; the [Error Handling guide](/docs/guides/responses/error-handling) shows the middleware `try/catch` pattern.
 
-| Class | Status | Raised when | Reaches `.onError()`? |
-| :--- | :--- | :--- | :--- |
-| `ValidationError` | `422` | An input schema on `req.params`, `req.query`, or `req.body` fails. | No — built-in JSON envelope |
-| `ResponseValidationError` | `500` | An outgoing body fails `.returns()` validation while `response.validate` is on. | No — built-in JSON envelope |
-| `UnsupportedMediaTypeError` | `415` | The request `Content-Type` does not match the declared `.body()` mode. | No — built-in JSON envelope |
+| Class                       | Status | Raised when                                                                     | Reaches `.onError()`?       |
+| :-------------------------- | :----- | :------------------------------------------------------------------------------ | :-------------------------- |
+| `ValidationError`           | `422`  | An input schema on `req.params`, `req.query`, or `req.body` fails.              | No — built-in JSON envelope |
+| `ResponseValidationError`   | `500`  | An outgoing body fails `.returns()` validation while `response.validate` is on. | No — built-in JSON envelope |
+| `UnsupportedMediaTypeError` | `415`  | The request `Content-Type` does not match the declared `.body()` mode.          | No — built-in JSON envelope |
 
 ```ts
 import { ValidationError } from "@taserjs/router";
@@ -49,7 +49,7 @@ export default t.layout("/*").use(async (_args, next) => {
 Without that middleware the default body is `{ "errors": [...] }` — the raw Standard Schema issue
 list, with no `code` field. `code: "VALIDATION_ERROR"` above is this example's own convention.
 
-Any error that is *not* one of the three above propagates to `defineTaser().onError()`. See the [error table](/docs/guides/responses/error-handling#1-which-errors-reach-onerror) for the full routing rules.
+Any error that is _not_ one of the three above propagates to `defineTaser().onError()`. See the [error table](/docs/guides/responses/error-handling#1-which-errors-reach-onerror) for the full routing rules.
 
 ---
 
@@ -57,15 +57,15 @@ Any error that is *not* one of the three above propagates to `defineTaser().onEr
 
 Re-exported from `@taserjs/router/reply`. Each returns a `Response` with a literal status type so `.returns()` and `@taserjs/client` can infer exact payloads. The complete table lives in the [router reference](/docs/reference/router-api#tree-shakeable-reply-helpers-taserjsrouterreply).
 
-| Helper | Status |
-| :--- | :--- |
-| `json`, `text`, `html`, `ok` | `200` |
-| `created`, `accepted` | `201`, `202` |
-| `noContent` | `204` |
-| `redirect` | `302` |
-| `badRequest`, `unauthorized`, `forbidden`, `notFound`, `methodNotAllowed`, `conflict` | `400`–`409` |
-| `payloadTooLarge`, `unsupportedMediaType`, `unprocessable`, `tooManyRequests` | `413`–`429` |
-| `internalServerError` | `500` |
+| Helper                                                                                | Status       |
+| :------------------------------------------------------------------------------------ | :----------- |
+| `json`, `text`, `html`, `ok`                                                          | `200`        |
+| `created`, `accepted`                                                                 | `201`, `202` |
+| `noContent`                                                                           | `204`        |
+| `redirect`                                                                            | `302`        |
+| `badRequest`, `unauthorized`, `forbidden`, `notFound`, `methodNotAllowed`, `conflict` | `400`–`409`  |
+| `payloadTooLarge`, `unsupportedMediaType`, `unprocessable`, `tooManyRequests`         | `413`–`429`  |
+| `internalServerError`                                                                 | `500`        |
 
 ---
 
@@ -73,10 +73,10 @@ Re-exported from `@taserjs/router/reply`. Each returns a `Response` with a liter
 
 The runtime uses these to run Standard Schema contracts. Call them directly only when you are writing a custom middleware that validates outside the `.params()` / `.query()` / `.body()` chain.
 
-| Export | Signature | Purpose |
-| :--- | :--- | :--- |
-| `executeSchema` | `(schema, value, facet?) => Promise<InferOutput>` | Runs a Standard Schema `~standard.validate` and throws `ValidationError` on failure. |
-| `validateResponseSchema` | `(schema, data, status) => Promise<…>` | Validates an outgoing body, throwing `ResponseValidationError`. |
+| Export                   | Signature                                         | Purpose                                                                              |
+| :----------------------- | :------------------------------------------------ | :----------------------------------------------------------------------------------- |
+| `executeSchema`          | `(schema, value, facet?) => Promise<InferOutput>` | Runs a Standard Schema `~standard.validate` and throws `ValidationError` on failure. |
+| `validateResponseSchema` | `(schema, data, status) => Promise<…>`            | Validates an outgoing body, throwing `ResponseValidationError`.                      |
 
 ---
 
@@ -90,7 +90,7 @@ The runtime uses these to run Standard Schema contracts. Call them directly only
 
 ## 5. Small Utilities
 
-| Export | Signature | Notes |
-| :--- | :--- | :--- |
-| `isPlainObject` | `(value: unknown) => boolean` | Used by reply helpers to decide whether to auto-serialize as JSON. |
-| `isProduction` | `() => boolean` | Reads `NODE_ENV`; used to default `response.validate` off in production. |
+| Export          | Signature                     | Notes                                                                    |
+| :-------------- | :---------------------------- | :----------------------------------------------------------------------- |
+| `isPlainObject` | `(value: unknown) => boolean` | Used by reply helpers to decide whether to auto-serialize as JSON.       |
+| `isProduction`  | `() => boolean`               | Reads `NODE_ENV`; used to default `response.validate` off in production. |

@@ -112,13 +112,13 @@ it("creates for an active principal", async () => {
 
 Per route, aim for this matrix. It catches the failures that actually ship:
 
-| Layer | Assert | Catches |
-| :--- | :--- | :--- |
-| Path & method | `404` on a missing route, `405`/`404` on a wrong verb | A renamed file that silently moved the URL |
-| Input schemas | `422` per invalid facet; `415` on a wrong `Content-Type` | Schema drift in the public surface |
-| Layout guards | `401` without credentials, `403` with insufficient rights | A guard mounted on the wrong branch |
-| Happy path | `2xx` plus one payload field | Broken `state`/`ctx` wiring |
-| Error path | Your `.onError()` envelope | Unhandled errors leaking internals |
+| Layer         | Assert                                                    | Catches                                    |
+| :------------ | :-------------------------------------------------------- | :----------------------------------------- |
+| Path & method | `404` on a missing route, `405`/`404` on a wrong verb     | A renamed file that silently moved the URL |
+| Input schemas | `422` per invalid facet; `415` on a wrong `Content-Type`  | Schema drift in the public surface         |
+| Layout guards | `401` without credentials, `403` with insufficient rights | A guard mounted on the wrong branch        |
+| Happy path    | `2xx` plus one payload field                              | Broken `state`/`ctx` wiring                |
+| Error path    | Your `.onError()` envelope                                | Unhandled errors leaking internals         |
 
 Not worth testing: the routing table (the manifest encodes it), and facet splitting (`tsc` covers it).
 

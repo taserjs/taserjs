@@ -12,9 +12,9 @@ Every Taser.js middleware and layout follows an **onion model**: `await next()` 
 Because that value is a plain `Response`, you can inspect it and return a modified one. That is what this page covers — rewriting what comes back out.
 
 <Callout type="info" title="Catching errors is a different task">
-  Wrapping `await next()` in `try/catch` to reshape failures is covered in
-  [Error Handling](/docs/guides/responses/error-handling). This page only transforms successful
-  and pass-through responses.
+  Wrapping `await next()` in `try/catch` to reshape failures is covered in [Error
+  Handling](/docs/guides/responses/error-handling). This page only transforms successful and
+  pass-through responses.
 </Callout>
 
 ---

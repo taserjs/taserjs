@@ -48,8 +48,7 @@ const TONE: Record<
     border: "border-sky-500/25 dark:border-sky-400/25",
     activeBorder: "border-sky-500/60 dark:border-sky-400/60",
     glow: "shadow-[0_8px_30px_-12px_rgba(14,165,233,0.28)]",
-    badge:
-      "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:border-sky-400/25 dark:text-sky-300",
+    badge: "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:border-sky-400/25 dark:text-sky-300",
     icon: "text-sky-600 dark:text-sky-400",
     stroke: "#38bdf8",
   },
@@ -114,8 +113,7 @@ interface CurvedEdge {
   delay: number;
 }
 
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 function getOffsetBox(el: HTMLElement, root: HTMLElement): BoxRect {
   let left = 0;
@@ -204,14 +202,10 @@ function StepCard({
           <Icon className={cn("size-3.5 shrink-0", t.icon)} aria-hidden />
           <span className="font-semibold text-fd-foreground">{title}</span>
           {file ? (
-            <span className="hidden truncate text-fd-muted-foreground sm:inline">
-              {file}
-            </span>
+            <span className="hidden truncate text-fd-muted-foreground sm:inline">{file}</span>
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center gap-1 font-mono text-[10px]">
-          {yields}
-        </div>
+        <div className="flex shrink-0 items-center gap-1 font-mono text-[10px]">{yields}</div>
       </div>
 
       <div className="space-y-0.5 px-3 py-2 font-mono text-[11.5px] leading-[1.45] text-fd-foreground/90">
@@ -365,8 +359,7 @@ export function HeroDemo() {
           backgroundImage:
             "radial-gradient(circle, color-mix(in oklab, var(--color-fd-muted-foreground) 32%, transparent) 1px, transparent 1px)",
           backgroundSize: "18px 18px",
-          maskImage:
-            "radial-gradient(ellipse 85% 85% at 50% 50%, black 40%, transparent 100%)",
+          maskImage: "radial-gradient(ellipse 85% 85% at 50% 50%, black 40%, transparent 100%)",
         }}
         aria-hidden
       />
@@ -475,12 +468,7 @@ export function HeroDemo() {
             delay={0.04}
             reduceMotion={reduceMotion}
             yields={
-              <span
-                className={cn(
-                  "rounded-md border px-1.5 py-0.5 font-medium",
-                  TONE.sky.badge,
-                )}
-              >
+              <span className={cn("rounded-md border px-1.5 py-0.5 font-medium", TONE.sky.badge)}>
                 + ctx
               </span>
             }
@@ -521,10 +509,7 @@ export function HeroDemo() {
               reduceMotion={reduceMotion}
               yields={
                 <span
-                  className={cn(
-                    "rounded-md border px-1.5 py-0.5 font-medium",
-                    TONE.emerald.badge,
-                  )}
+                  className={cn("rounded-md border px-1.5 py-0.5 font-medium", TONE.emerald.badge)}
                 >
                   + state.user
                 </span>
@@ -551,10 +536,7 @@ export function HeroDemo() {
               reduceMotion={reduceMotion}
               yields={
                 <span
-                  className={cn(
-                    "rounded-md border px-1.5 py-0.5 font-medium",
-                    TONE.amber.badge,
-                  )}
+                  className={cn("rounded-md border px-1.5 py-0.5 font-medium", TONE.amber.badge)}
                 >
                   + storage
                 </span>
@@ -594,10 +576,7 @@ export function HeroDemo() {
               reduceMotion={reduceMotion}
               yields={
                 <span
-                  className={cn(
-                    "rounded-md border px-1.5 py-0.5 font-medium",
-                    TONE.rose.badge,
-                  )}
+                  className={cn("rounded-md border px-1.5 py-0.5 font-medium", TONE.rose.badge)}
                 >
                   + state.planChecked
                 </span>
@@ -656,8 +635,8 @@ export function HeroDemo() {
               }
             >
               <p className="truncate">
-                <span className="text-fd-muted-foreground">return</span> created({"{"} by, key,
-                tier {"}"})
+                <span className="text-fd-muted-foreground">return</span> created({"{"} by, key, tier{" "}
+                {"}"})
               </p>
             </StepCard>
           </ScopeContainer>

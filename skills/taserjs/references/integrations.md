@@ -18,8 +18,8 @@ compiled Taser app is what they wrap.
 ## 1. Next.js (App Router)
 
 ```ts title="next.config.ts"
-import type { NextConfig } from "next";
 import { createTaser } from "@taserjs/plugin/next";
+import type { NextConfig } from "next";
 
 const withTaser = createTaser();
 const nextConfig: NextConfig = {};
@@ -93,9 +93,8 @@ export default defineConfig({ plugins: [taser(), reactRouter()] });
 ```
 
 ```ts title="app/routes/api.ts"
-import type { Route } from "./+types/api";
-
 import { app } from "../server/.taserjs/routes.gen.js";
+import type { Route } from "./+types/api";
 
 export const loader = ({ request }: Route.LoaderArgs) => app.fetch(request);
 export const action = ({ request }: Route.ActionArgs) => app.fetch(request);
@@ -156,9 +155,8 @@ export default defineConfig({ plugins: [taser(), sveltekit()] });
 ```
 
 ```ts title="src/routes/api/[...path]/+server.ts"
-import type { RequestHandler } from "./$types";
-
 import { app } from "../../../server/.taserjs/routes.gen";
+import type { RequestHandler } from "./$types";
 
 const handle: RequestHandler = ({ request }) => app.fetch(request);
 
@@ -192,10 +190,10 @@ export default defineConfig({
 
 Create one host entry in `serverDir`; the plugin detects it and routes unmatched requests to it:
 
-| Runtime | Entry file | Hosts |
-| :--- | :--- | :--- |
-| Node HTTP | `src/server.node.ts` | Express, Fastify |
-| Web Fetch | `src/server.ts` | Hono, Elysia, any `fetch` handler |
+| Runtime   | Entry file           | Hosts                             |
+| :-------- | :------------------- | :-------------------------------- |
+| Node HTTP | `src/server.node.ts` | Express, Fastify                  |
+| Web Fetch | `src/server.ts`      | Hono, Elysia, any `fetch` handler |
 
 ```ts title="src/server.node.ts (Express)"
 import express from "express";
@@ -240,10 +238,10 @@ host for edge targets.
 
 The client needs the same prefix the framework mounts:
 
-| Mount | `baseUrl` |
-| :--- | :--- |
-| Standalone server | `"http://localhost:3000"` in dev, or `""` when same-origin |
-| Framework under `/api` | `"/api"` |
+| Mount                  | `baseUrl`                                                  |
+| :--------------------- | :--------------------------------------------------------- |
+| Standalone server      | `"http://localhost:3000"` in dev, or `""` when same-origin |
+| Framework under `/api` | `"/api"`                                                   |
 
 Server Components on the same host need an absolute URL, or should call the service layer directly.
 

@@ -123,16 +123,15 @@ export type ClientRequestOptions = {
 
 The client exposes methods named with `$<method>`:
 
-
-| Method | Signature |
-| :--- | :--- |
-| `$get` | `(input?: { query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>` |
-| `$post` | `(input?: { body?: unknown; query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>` |
-| `$put` | `(input?: { body?: unknown; query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>` |
-| `$patch` | `(input?: { body?: unknown; query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>` |
-| `$delete` | `(input?: { query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>` |
-| `$options` | `(input?: { query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>` |
-| `$query` | `(input?: { body?: unknown; query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>` |
+| Method     | Signature                                                                                                                                                         |
+| :--------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `$get`     | `(input?: { query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>`                 |
+| `$post`    | `(input?: { body?: unknown; query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>` |
+| `$put`     | `(input?: { body?: unknown; query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>` |
+| `$patch`   | `(input?: { body?: unknown; query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>` |
+| `$delete`  | `(input?: { query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>`                 |
+| `$options` | `(input?: { query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>`                 |
+| `$query`   | `(input?: { body?: unknown; query?: Record<string, unknown>; param?: Record<string, string> }, options?: ClientRequestOptions) => Promise<ClientResponse<TJson>>` |
 
 `param` entries are matched by the bare name, without the `_` prefix used for the property:
 

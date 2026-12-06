@@ -45,6 +45,7 @@ Chain `.params()` and `.query()` before `.handler()`. Coerce query strings to nu
         });
       });
     ```
+
   </Tab>
   <Tab value="Valibot">
     ```ts title="src/routes/orgs/$orgId/members.get.ts"
@@ -62,6 +63,7 @@ Chain `.params()` and `.query()` before `.handler()`. Coerce query strings to nu
       )
       .handler(({ req }) => json({ orgId: req.params.orgId, page: req.query.page }));
     ```
+
   </Tab>
   <Tab value="ArkType">
     ```ts title="src/routes/orgs/$orgId/members.get.ts"
@@ -75,6 +77,7 @@ Chain `.params()` and `.query()` before `.handler()`. Coerce query strings to nu
       .query(type({ "page?": "string.integer.parse >= 1 = 1" }))
       .handler(({ req }) => json({ orgId: req.params.orgId, page: req.query.page }));
     ```
+
   </Tab>
 </Tabs>
 
@@ -84,13 +87,13 @@ Chain `.params()` and `.query()` before `.handler()`. Coerce query strings to nu
 
 `.body(schema, mode?)` defaults to JSON parsing (`"json"`). Pass a `BodyMode` as the second argument to handle other payload types:
 
-| Mode | Accepted `Content-Type` | Parsed result |
-| :--- | :--- | :--- |
-| `"json"` (default) | `application/json`, `*/*+json` | Parsed JSON value |
-| `"form"` | `multipart/form-data` or `application/x-www-form-urlencoded` | Fields + `File` / `File[]` for multipart |
-| `"urlencoded"` | `application/x-www-form-urlencoded` only | Form fields object |
-| `"text"` | `text/*` | Raw string |
-| `"raw"` | Any | The untouched `Request` object |
+| Mode               | Accepted `Content-Type`                                      | Parsed result                            |
+| :----------------- | :----------------------------------------------------------- | :--------------------------------------- |
+| `"json"` (default) | `application/json`, `*/*+json`                               | Parsed JSON value                        |
+| `"form"`           | `multipart/form-data` or `application/x-www-form-urlencoded` | Fields + `File` / `File[]` for multipart |
+| `"urlencoded"`     | `application/x-www-form-urlencoded` only                     | Form fields object                       |
+| `"text"`           | `text/*`                                                     | Raw string                               |
+| `"raw"`            | Any                                                          | The untouched `Request` object           |
 
 The `BodyMode` union is exactly `"json" | "form" | "urlencoded" | "text" | "raw"`. There is **no `"multipart"` mode** — use `"form"`, which accepts both multipart and urlencoded bodies.
 

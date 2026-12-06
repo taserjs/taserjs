@@ -10,11 +10,11 @@ Nitro); inside a fullstack framework the framework's adapter owns deployment.
 
 ## 1. Pick One Mode
 
-| Mode | Produces | How |
-| :--- | :--- | :--- |
-| **Vite standalone** | A Node entry from `@taserjs/plugin/vite` | Omit `--preset` / `--preset none` |
-| **Nitro preset** | A platform bundle in `.output/` | `--preset <name>` or `nitro.config.ts` |
-| **Fullstack framework** | The API mounted as a route in the framework | The framework's own build |
+| Mode                    | Produces                                    | How                                    |
+| :---------------------- | :------------------------------------------ | :------------------------------------- |
+| **Vite standalone**     | A Node entry from `@taserjs/plugin/vite`    | Omit `--preset` / `--preset none`      |
+| **Nitro preset**        | A platform bundle in `.output/`             | `--preset <name>` or `nitro.config.ts` |
+| **Fullstack framework** | The API mounted as a route in the framework | The framework's own build              |
 
 `--preset none` is not a Nitro preset — it means "no Nitro at all". The interactive prompt labels the
 same choice **None (Node.js)**. When a preset is selected the default Node.js target is `node-server`.
@@ -31,16 +31,16 @@ export default defineConfig({ preset: "node-server" });
 
 Override per build without editing the file: `NITRO_PRESET=cloudflare-module pnpm build`.
 
-| Preset | Target | Output | Run / deploy |
-| :--- | :--- | :--- | :--- |
-| `node-server` | Node on Docker, Fly.io, Render, Railway, VPS | `.output/server/index.mjs` | `node .output/server/index.mjs` |
-| `node-cluster` | Multi-core Node | `.output/server/index.mjs` | `node .output/server/index.mjs` |
-| `bun` | Bun | `.output/server/index.mjs` | `bun .output/server/index.mjs` |
-| `deno-server` | Deno | `.output/server/index.mjs` | `deno run -A .output/server/index.mjs` |
-| `cloudflare-module` | Cloudflare Workers | `.output/server/index.mjs` | `npx wrangler deploy` |
-| `vercel` | Vercel | `.output/` | `vercel deploy` |
-| `netlify` | Netlify | `.output/` | `netlify deploy` |
-| `aws-lambda` | AWS Lambda | `.output/server/index.mjs` | Zip / SAM / Serverless |
+| Preset              | Target                                       | Output                     | Run / deploy                           |
+| :------------------ | :------------------------------------------- | :------------------------- | :------------------------------------- |
+| `node-server`       | Node on Docker, Fly.io, Render, Railway, VPS | `.output/server/index.mjs` | `node .output/server/index.mjs`        |
+| `node-cluster`      | Multi-core Node                              | `.output/server/index.mjs` | `node .output/server/index.mjs`        |
+| `bun`               | Bun                                          | `.output/server/index.mjs` | `bun .output/server/index.mjs`         |
+| `deno-server`       | Deno                                         | `.output/server/index.mjs` | `deno run -A .output/server/index.mjs` |
+| `cloudflare-module` | Cloudflare Workers                           | `.output/server/index.mjs` | `npx wrangler deploy`                  |
+| `vercel`            | Vercel                                       | `.output/`                 | `vercel deploy`                        |
+| `netlify`           | Netlify                                      | `.output/`                 | `netlify deploy`                       |
+| `aws-lambda`        | AWS Lambda                                   | `.output/server/index.mjs` | Zip / SAM / Serverless                 |
 
 Prefer the `bun` preset over running `node-server` output on Bun: it targets Bun's native HTTP server
 instead of the Node compatibility layer.
@@ -77,7 +77,7 @@ CMD ["node", ".output/server/index.mjs"]
   "name": "my-taser-api",
   "main": "./.output/server/index.mjs",
   "compatibility_date": "2026-08-01",
-  "compatibility_flags": ["nodejs_compat"]
+  "compatibility_flags": ["nodejs_compat"],
 }
 ```
 
@@ -105,13 +105,13 @@ When Taser is mounted inside Next.js, Nuxt, SvelteKit, React Router, or TanStack
 adapter deploys it. Do not add a standalone `nitro.config.ts` in those projects; it competes with the
 framework's build.
 
-| Framework | API route file |
-| :--- | :--- |
-| Next.js App Router | `src/app/api/[[...slug]]/route.ts` |
-| Nuxt | `server/api/[...slug].ts` |
-| SvelteKit | `src/routes/api/[...path]/+server.ts` |
-| React Router | `app/routes/api.ts` |
-| TanStack Start | `src/routes/api/$.tsx` |
+| Framework          | API route file                        |
+| :----------------- | :------------------------------------ |
+| Next.js App Router | `src/app/api/[[...slug]]/route.ts`    |
+| Nuxt               | `server/api/[...slug].ts`             |
+| SvelteKit          | `src/routes/api/[...path]/+server.ts` |
+| React Router       | `app/routes/api.ts`                   |
+| TanStack Start     | `src/routes/api/$.tsx`                |
 
 ---
 

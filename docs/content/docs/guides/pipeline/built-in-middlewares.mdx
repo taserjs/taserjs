@@ -57,15 +57,15 @@ For symmetric HMAC secrets, import `jwt` from `@taserjs/router/middleware/jwt` a
 
 ## 3. Security & Utility Middlewares
 
-| Middleware | Import Path | Purpose |
-| :--- | :--- | :--- |
-| `cookie()` | `@taserjs/router/middleware/cookie` | Injects `cookies` jar service (`next.provide`) & signs cookies |
-| `secureHeaders()` | `@taserjs/router/middleware/secure-headers` | Sets CSP, HSTS, `X-Frame-Options`, etc. |
-| `csrf()` | `@taserjs/router/middleware/csrf` | Origin/Sec-Fetch-Site CSRF protection |
-| `bodyLimit()` | `@taserjs/router/middleware/body-limit` | Rejects oversized payloads (413) |
-| `etag()` | `@taserjs/router/middleware/etag` | Automatic `ETag` + `304 Not Modified` |
-| `timing()` | `@taserjs/router/middleware/timing` | Emits `Server-Timing` headers |
-| `compress()` | `@taserjs/router/middleware/compress` | Gzip / Deflate response compression |
+| Middleware        | Import Path                                 | Purpose                                                        |
+| :---------------- | :------------------------------------------ | :------------------------------------------------------------- |
+| `cookie()`        | `@taserjs/router/middleware/cookie`         | Injects `cookies` jar service (`next.provide`) & signs cookies |
+| `secureHeaders()` | `@taserjs/router/middleware/secure-headers` | Sets CSP, HSTS, `X-Frame-Options`, etc.                        |
+| `csrf()`          | `@taserjs/router/middleware/csrf`           | Origin/Sec-Fetch-Site CSRF protection                          |
+| `bodyLimit()`     | `@taserjs/router/middleware/body-limit`     | Rejects oversized payloads (413)                               |
+| `etag()`          | `@taserjs/router/middleware/etag`           | Automatic `ETag` + `304 Not Modified`                          |
+| `timing()`        | `@taserjs/router/middleware/timing`         | Emits `Server-Timing` headers                                  |
+| `compress()`      | `@taserjs/router/middleware/compress`       | Gzip / Deflate response compression                            |
 
 ```ts title="src/routes/$.ts"
 import { t } from "@taserjs/router";
