@@ -98,7 +98,7 @@ From \`@taserjs/router/reply\`:
 ## Testing
 \`\`\`ts
 import { app } from "../.taserjs/routes.gen.js";
-const res = await app.fetch(new Request("http://localhost/health"));
+const res = await app.request("/health");
 \`\`\`
 - Swap boot services: \`createTaserApp(routeManifest, defineTaser().context(createContext({ boot: () => ({ db: stub }) })))\`.
 

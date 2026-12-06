@@ -10,6 +10,7 @@
     "guides/responses",
     "guides/client",
     "guides/deployment-and-testing",
+    "guides/api-design",
     "---Ecosystem---",
     "ecosystem/scaffolding",
     "ecosystem/manual-installation",

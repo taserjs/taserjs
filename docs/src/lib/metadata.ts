@@ -118,6 +118,10 @@ export const docsOpenGraphDescriptions: Record<string, string> = {
     "Adopt Taser.js incrementally without rewriting your existing Express, Fastify, Hono, or Elysia backend using host pass-through.",
   "guides/deployment-and-testing/deployment":
     "Run Taser.js standalone or deploy across Node.js, Bun, Deno, Cloudflare Workers, Vercel, AWS Lambda, and Netlify using Nitro presets.",
+  "guides/deployment-and-testing/testing":
+    "Test Taser.js routes with Vitest: call the compiled app in-process with app.request(), swap boot services with createTaserApp, and assert on validated input and response contracts.",
+  "guides/api-design":
+    "Design resourceful REST URLs, keep handlers thin by moving guards into atomic middleware, and know when extraction has gone too far.",
   "ecosystem/frameworks/tanstack-start":
     "Mount a file-based Taser.js REST API under /api in TanStack Start, with typed client calls in loaders and TanStack Query.",
   "ecosystem/frameworks/nextjs":
@@ -170,6 +174,8 @@ export const docsImageAlts: Record<string, string> = {
   "ecosystem/manual-installation": "Taser.js Docs: Manual Installation",
   "ecosystem/host-passthrough-migration": "Taser.js Docs: Incremental Host Pass-Through Migration",
   "guides/deployment-and-testing/deployment": "Taser.js Docs: Standalone and Nitro Multi-Cloud Deployment",
+  "guides/deployment-and-testing/testing": "Taser.js Docs: Testing Routes with Vitest",
+  "guides/api-design": "Taser.js Docs: REST API Design and Middleware Budget",
   "ecosystem/frameworks/tanstack-start": "Taser.js Docs: TanStack Start Fullstack Integration",
   "ecosystem/frameworks/nextjs": "Taser.js Docs: Next.js App Router Fullstack Integration",
   "ecosystem/frameworks/nuxt": "Taser.js Docs: Nuxt Fullstack Integration",

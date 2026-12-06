@@ -206,7 +206,7 @@ export default t
 Split by *decision*, not by line count. A four-line middleware that owns one rule earns its file; a
 forty-line one that answers one question is fine. What does not earn a file is a rule with a single
 caller that is not a security boundary — inline it, and extract on the second or third use. See
-[API Design](/docs/guides/getting-started/api-design#5-balance-when-not-to-split) for the budget.
+[API Design](/docs/guides/api-design#5-balance-when-not-to-split) for the budget.
 
 <Callout type="warn" title="A layout cannot mount middleware scoped to its own branch">
   `middleware("/admin/*")` mounted inside `src/routes/admin.ts` makes the layout's type depend on

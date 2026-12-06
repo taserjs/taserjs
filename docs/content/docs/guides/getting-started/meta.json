@@ -1,4 +1,4 @@
 {
   "title": "Building Blocks",
-  "pages": ["application", "routing", "api-design"]
+  "pages": ["application", "routing"]
 }

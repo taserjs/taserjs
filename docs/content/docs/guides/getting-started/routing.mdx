@@ -34,15 +34,17 @@ While `pnpm dev` runs, creating an empty route file auto-fills the matching `t.<
 
 | Suffix | Method | Notes |
 | :--- | :--- | :--- |
-| `.get.ts` | `GET` | `HEAD` is handled automatically by Hono — do not create a `.head.ts` |
+| `.get.ts` | `GET` | |
 | `.post.ts` | `POST` | |
 | `.put.ts` | `PUT` | |
 | `.patch.ts` | `PATCH` | |
 | `.delete.ts` | `DELETE` | |
 | `.options.ts` | `OPTIONS` | |
-| `.query.ts` | `QUERY` | Non-standard method; use only if a client requires it |
+| `.query.ts` | `QUERY` | Standard safe, idempotent method with a request body |
+| `.any.ts` | Explicit list | Matches an explicit list of verbs via `t.any(path, methods)` |
+| `.all.ts` | `*` (All) | Matches every HTTP verb via `t.all(path)` |
 
-Each builder is also available as a function: `t.get`, `t.post`, `t.put`, `t.patch`, `t.delete`, `t.options`, `t.query`.
+Each builder is also available as a function: `t.get`, `t.post`, `t.put`, `t.patch`, `t.delete`, `t.options`, `t.query`, `t.any`, `t.all`.
 
 ---
 
@@ -113,7 +115,7 @@ Two kinds of file in `src/routes/` are **not** routes:
 
 ## Next
 
-Design the tree before adding more endpoints — [API Design](/docs/guides/getting-started/api-design)
+Design the tree before adding more endpoints — [API Design](/docs/guides/api-design)
 covers resource URLs, middleware placement, and how much to split.
 
 Then add input validation to the route you just created — see [Validation](/docs/guides/pipeline/validation).
