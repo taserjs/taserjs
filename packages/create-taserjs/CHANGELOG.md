@@ -1,5 +1,11 @@
 # create-taserjs
 
+## 0.3.3
+
+### Patch Changes
+
+- 4654998: chore: update deps
+
 ## 0.3.2
 
 No changes in this release.
