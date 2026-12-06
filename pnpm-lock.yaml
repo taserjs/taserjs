@@ -455,8 +455,8 @@ importers:
   packages/cli:
     dependencies:
       chokidar:
-        specifier: ^6.0.0
-        version: 6.0.0
+        specifier: ^5.0.0
+        version: 5.0.0
       jiti:
         specifier: ^2.7.0
         version: 2.7.0

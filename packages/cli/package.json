@@ -48,7 +48,7 @@
     "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
-    "chokidar": "^6.0.0",
+    "chokidar": "^5.0.0",
     "jiti": "^2.7.0",
     "oxc-parser": "^0.161.0",
     "pathe": "^2.0.3"
