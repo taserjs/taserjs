@@ -1,5 +1,14 @@
 # @taserjs/router
 
+## 0.3.3
+
+### Patch Changes
+
+- 4654998: chore: update deps
+- 4654998: feat(router,runtime): perf improvements
+- Updated dependencies [4654998]
+  - @taserjs/utils@0.3.3
+
 ## 0.3.2
 
 ### Patch Changes

@@ -1,5 +1,15 @@
 # @taserjs/plugin
 
+## 0.3.3
+
+### Patch Changes
+
+- 4654998: chore: update deps
+- Updated dependencies [4654998]
+- Updated dependencies [4654998]
+  - @taserjs/cli@0.3.3
+  - @taserjs/runtime@0.3.3
+
 ## 0.3.2
 
 ### Patch Changes
