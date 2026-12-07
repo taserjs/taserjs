@@ -72,16 +72,16 @@ export function createPageMetadata(opts: {
 export const homeMetadata = createPageMetadata({
   title: "Taser.js: Type-Safe File-Based REST APIs Compiled to Hono",
   description:
-    "Type-safe, file-based REST APIs compiled to standard Hono. Cascading layout state, branch-scoped middleware enforced by tsc, and zero-codegen client RPC.",
+    "Type-safe, file-based REST APIs compiled to standard Hono. Cascading layout state, branch-scoped middleware enforced by tsc, and manifest-inferred client RPC.",
   openGraphDescription:
-    "Type-safe, file-based REST APIs compiled to standard Hono. Cascading layout state, branch-scoped middleware enforced by tsc, and zero-codegen client RPC.",
+    "Type-safe, file-based REST APIs compiled to standard Hono. Cascading layout state, branch-scoped middleware enforced by tsc, and manifest-inferred client RPC.",
   path: "/",
   image: "/og/pages/home/image.webp",
   imageAlt: "Taser.js: Type-Safe File-Based REST APIs Compiled to Hono",
 });
 
 export const docsOpenGraphDescriptions: Record<string, string> = {
-  "": "Type-safe, file-based REST APIs compiled to standard Hono. Cascading layout state, branch-scoped middleware enforced by tsc, and zero-codegen client RPC.",
+  "": "Type-safe, file-based REST APIs compiled to standard Hono. Cascading layout state, branch-scoped middleware enforced by tsc, and manifest-inferred client RPC.",
   "tutorials/quickstart":
     "Scaffold a production-ready typed Taser.js API in under two minutes with create-taserjs, Vite HMR, and routes.gen.ts.",
   "tutorials/build-a-protected-api":
@@ -137,7 +137,7 @@ export const docsOpenGraphDescriptions: Record<string, string> = {
   "how-it-works/request-lifecycle":
     "The compiled onion pipeline every request runs through, and the four handler facets that replace a single flattened context object.",
   "how-it-works/type-safety-model":
-    "Why Taser.js uses literal path strings, how LayoutHierarchy cascades types down the filesystem, phased builder lockouts, and zero-codegen RPC inference.",
+    "Why Taser.js uses literal path strings, how LayoutHierarchy cascades types down the filesystem, phased builder lockouts, and manifest-inferred RPC types.",
   "reference/file-conventions":
     "Complete lookup reference for Taser.js filesystem routing: verb suffixes, flat vs. nested routes, dynamic/optional params, splats, layouts, breakouts, and escapes.",
   "reference/router-api":
@@ -168,7 +168,7 @@ export const docsImageAlts: Record<string, string> = {
   "guides/pipeline/validation": "Taser.js Docs: Standard Schema Input Validation",
   "guides/responses/error-handling": "Taser.js Docs: Validation and Global Error Handling",
   "guides/responses/response": "Taser.js Docs: Reply Helpers, Streaming, and Cookies",
-  "guides/client/typed-client": "Taser.js Docs: Zero-Codegen Typed Client SDK",
+  "guides/client/typed-client": "Taser.js Docs: Manifest-Inferred Typed Client SDK",
   "guides/pipeline/built-in-middlewares":
     "Taser.js Docs: Built-in CORS, JWT, JWKS, and Security Middleware",
   "ecosystem/scaffolding": "Taser.js Docs: create-taserjs Scaffolding Flags",

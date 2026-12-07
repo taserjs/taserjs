@@ -118,7 +118,7 @@ const data = await res.json(); // any — drifts silently from the server
 // Option B: keep an OpenAPI document in sync and run codegen
 // after every route change, or the client falls behind.`,
     solutionTitle: "Taser.js (Manifest RPC)",
-    solutionBadge: "Zero-Codegen Inference",
+    solutionBadge: "Manifest Inference",
     solutionFilename: "src/client.ts",
     solutionCode: `import { createClient } from "@taserjs/client";
 import type { AppManifest } from "./.taserjs/routes.gen.js";

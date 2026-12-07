@@ -47,7 +47,7 @@ const features: {
   },
   {
     icon: <Waypoints />,
-    title: "Zero-Codegen RPC Client",
+    title: "Manifest-Inferred RPC Client",
     description:
       "Autocomplete routes, inputs, and response payloads directly from AppManifest without OpenAPI codegen.",
     iconTone: "emerald",

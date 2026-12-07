@@ -17,7 +17,7 @@
   &nbsp;·&nbsp;
   <a href="https://taserjs.dev">Documentation</a>
   &nbsp;·&nbsp;
-  <a href="#-quick-start">Quick Start</a>
+  <a href="#quick-start">Quick Start</a>
   &nbsp;·&nbsp;
   <a href="https://discord.gg/Q3AQUBKqt">Discord</a>
   &nbsp;·&nbsp;
@@ -28,8 +28,8 @@
   <a href="https://www.npmjs.com/package/@taserjs/router">
     <img alt="npm version" src="https://img.shields.io/npm/v/@taserjs/router?style=for-the-badge&logo=npm&logoColor=white&label=npm" />
   </a>
-  <a href="https://www.npmjs.com/package/@taserjs/router">
-    <img alt="npm downloads" src="https://img.shields.io/npm/dw/@taserjs/router?style=for-the-badge&logo=npm&logoColor=white&label=downloads" />
+  <a href="https://github.com/taserjs/taserjs/actions/workflows/scaffold-e2e.yml">
+    <img alt="CI" src="https://img.shields.io/github/actions/workflow/status/taserjs/taserjs/scaffold-e2e.yml?style=for-the-badge&logo=github&label=CI" />
   </a>
   <a href="https://github.com/taserjs/taserjs/blob/main/LICENSE">
     <img alt="license" src="https://img.shields.io/npm/l/@taserjs/router?style=for-the-badge&logo=open-source-initiative&logoColor=white&label=license" />
@@ -80,7 +80,7 @@ Bind reusable middleware to a layout branch. It inherits the layout's `state` an
 import { middleware } from "@taserjs/router";
 import { forbidden } from "@taserjs/router/reply";
 
-export const requireActiveUser = middleware("/admin", async ({ state }, next) => {
+export const requireActiveUser = middleware("/admin/*", async ({ state }, next) => {
   if (!state.user.isActive) return forbidden({ message: "Account suspended" });
   return next({ userTier: state.user.tier });
 });
@@ -94,7 +94,7 @@ import { t } from "@taserjs/router";
 import { created } from "@taserjs/router/reply";
 import { z } from "zod";
 
-import { requireActiveUser } from "../../middleware/require-active";
+import { requireActiveUser } from "../../middleware/require-active.js";
 
 export default t
   .post("/admin/reports")
@@ -106,12 +106,11 @@ export default t
   });
 ```
 
-<details>
-<summary><strong>Why is <code>"/admin/reports"</code> passed inside the route file?</strong></summary>
-
-The literal path lets TypeScript resolve ancestor layout types from `routes.gen.ts` (the same pattern TanStack Router uses). You never maintain it manually: creating `src/routes/admin/reports.post.ts` auto-scaffolds the synced path, and `taser generate` fills it in for empty files.
-
-</details>
+> **Why is `"/admin/reports"` written inside the file?** The literal path is what lets TypeScript
+> resolve ancestor layout types from `routes.gen.ts` — the same pattern TanStack Router uses. You never
+> maintain it by hand: creating `src/routes/admin/reports.post.ts` scaffolds the synced path under the
+> Vite/Nitro dev watcher (or `taser generate --watch`); a plain `taser generate` only checks that the
+> path and filename agree.
 
 ### 4. End-to-end typed client
 
@@ -130,7 +129,9 @@ const data = await res.json();
 //    ^? { id: string; by: string; title: string }
 ```
 
-> Want runtime response validation or a strict contract on sensitive endpoints? Chain `.returns({ 201: Schema })` whenever you need it.
+> Want compile-time response contracts, with runtime checks in dev/staging only? Chain an optional
+> `.returns({ 201: Schema })`. It tightens `tsc` everywhere; the runtime check is hard-disabled when
+> `NODE_ENV` is `production`.
 
 ---
 
@@ -159,7 +160,7 @@ Because Taser.js compiles to a standard **Hono / Web Fetch** handler, you can ad
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 **Option 1: Zero-setup Playground.** Test cascading layout types and compile-time checks right in your browser at **[play.taserjs.dev](https://play.taserjs.dev)**.
 

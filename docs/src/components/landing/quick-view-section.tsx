@@ -55,7 +55,7 @@ const steps = [
   {
     step: "03",
     icon: Waypoints,
-    title: "Zero-codegen client RPC",
+    title: "Manifest-inferred client RPC",
     description:
       "routes.gen.ts exports AppManifest. Pass it to createClient<AppManifest>() for full route, input, and response inference with no OpenAPI build step.",
     tone: "text-emerald-500 bg-emerald-500/10 border-emerald-500/20",

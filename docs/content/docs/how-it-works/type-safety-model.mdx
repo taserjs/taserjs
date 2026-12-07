@@ -1,6 +1,6 @@
 ---
 title: Type-Safety Model
-description: "Why Taser.js uses literal path strings, how LayoutHierarchy cascades types down the filesystem, phased builder lockouts, and zero-codegen RPC inference."
+description: "Why Taser.js uses literal path strings, how LayoutHierarchy cascades types down the filesystem, phased builder lockouts, and manifest-inferred RPC types."
 icon: Shield
 ---
 
@@ -25,7 +25,7 @@ If you've used **TanStack Router**, you've seen this exact pattern (`createFileR
 In practice, you never maintain this string manually:
 
 - Creating an empty route file while `pnpm dev` is running auto-scaffolds the synced `t.<verb>("...")` boilerplate.
-- Running `taser generate` fills in empty files and flags any mismatch between a file's disk path and its literal string.
+- Running `taser generate` validates that every file's disk path and literal string agree, and flags any mismatch. Add `--watch` (or keep the dev watcher running) to also fill in empty files.
 
 ---
 
@@ -67,7 +67,7 @@ Locking `.use()` after schemas guarantees that middleware always runs _before_ t
 
 ---
 
-## 4. Zero-Codegen RPC Inference (`AppManifest`)
+## 4. Manifest-Inferred RPC (`AppManifest`)
 
 `src/.taserjs/routes.gen.ts` exports a composite `AppManifest` type combining `RouteManifest` and `LayoutManifest`. When your frontend imports `type { AppManifest }` and passes it to `createClient<AppManifest>()`:
 

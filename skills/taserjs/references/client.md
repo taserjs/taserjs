@@ -1,7 +1,7 @@
 # Typed Client (`@taserjs/client`)
 
 Read when calling a Taser API from a frontend, a Node/Edge service, or a test suite with the
-zero-codegen typed proxy.
+manifest-inferred typed proxy.
 
 The client is a `fetch` wrapper driven by the generated `AppManifest` type. There is no codegen step
 beyond the manifest the plugin already writes.
