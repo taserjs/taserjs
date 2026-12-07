@@ -38,7 +38,7 @@ module import.
 
 Two equivalent entry points; use whichever reads better.
 
-```ts title="tests/health.test.ts"
+```ts title="tests/reports/$id.test.ts"
 import { describe, expect, it } from "vitest";
 
 import { app } from "../src/.taserjs/routes.gen.js";

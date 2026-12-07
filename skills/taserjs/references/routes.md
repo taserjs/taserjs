@@ -61,9 +61,9 @@ export default t.any("/webhooks/stripe", ["GET", "POST"]).handler(({ req }) => {
 });
 ```
 
-`t.all(path)` matches every verb and belongs on a subtree fallback (`proxy.all.ts`), not as a stand-in
-for `t.any()`. Both produce terminal routes with their own `.handler()`; for per-branch logic with
-cascading `state`, use a layout.
+`t.all(path)` matches every verb and belongs on a subtree fallback (`proxy/$.all.ts`, which declares
+`"/proxy/*"`), not as a stand-in for `t.any()`. Both produce terminal routes with their own
+`.handler()`; for per-branch logic with cascading `state`, use a layout.
 
 Prefer separate `.get.ts` / `.post.ts` files for a REST resource: the typed client and `.returns()`
 contracts work one method at a time, and a resource's verbs rarely share a body.

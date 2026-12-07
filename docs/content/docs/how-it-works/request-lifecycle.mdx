@@ -60,7 +60,7 @@ Each facet answers a different question, and mixing them is what causes the `req
 | `req`         | The route's `.params()` / `.query()` / `.body()` schemas | [Input Validation](/docs/guides/pipeline/validation)                  |
 | `ctx`         | `createContext()` in `src/context.ts`                    | [Context & Injected Services](/docs/guides/data-flow/cascading-types) |
 | `state`       | An ancestor layout's `next({ ... })`                     | [Cascading Layouts](/docs/guides/pipeline/layouts)                    |
-| `...services` | A middleware's `next.provide({ ... })`                   | [Onion Transforms](/docs/guides/responses/onion-transforms)           |
+| `...services` | A middleware's `next.provide({ ... })`                   | [Context & Injected Services](/docs/guides/data-flow/cascading-types) |
 
 <Cards>
   <Card

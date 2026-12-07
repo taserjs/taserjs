@@ -104,11 +104,11 @@ function createTaserApp(manifest: RouteManifest, taser?: TaserDefinition): Taser
 | `manifest` | `RouteManifest`   | The generated route table, exported from `routes.gen.ts` as `routeManifest`. |
 | `taser`    | `TaserDefinition` | Optional application definition. Omit to run with defaults.                  |
 
-```ts title="src/routes/orders.test.ts"
+```ts title="tests/orders.test.ts"
 import { createContext, defineTaser } from "@taserjs/router";
 import { createTaserApp } from "@taserjs/runtime";
 
-import { routeManifest } from "../.taserjs/routes.gen.js";
+import { routeManifest } from "../src/.taserjs/routes.gen.js";
 
 const app = createTaserApp(
   routeManifest,
@@ -249,7 +249,7 @@ Both exist as dedicated file suffixes (`.any.ts` and `.all.ts`) and differ only 
 
 - **`t.all(path)`** — handles every verb. Use it as a catch-all fallback for a subtree, not as a substitute for `t.any()`:
 
-  ```ts title="src/routes/proxy.all.ts"
+  ```ts title="src/routes/proxy/$.all.ts"
   import { t } from "@taserjs/router";
   import { methodNotAllowed } from "@taserjs/router/reply";
 

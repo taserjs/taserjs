@@ -170,7 +170,7 @@ export type ClientResponse<TJson = unknown> = Omit<Response, "json"> & {
 `TJson` for `await res.json()` is resolved automatically (`.returns()` is not required):
 
 1. **Handler inference (default)**: When `.returns()` is omitted, `TJson` is the union of successful `ReplyOf<Status, Body>` types (`200`–`226`) from handler reply helpers (`json()`, `ok()`, `created()`, etc.).
-2. **`returns[200]` override**: If the route declares `.returns({ 200: schema })`, `TJson` uses that schema's output type instead of handler inference.
+2. **`returns[status]` override**: If the route declares `.returns()` with at least one successful status key, `TJson` is the union of those schemas' output types instead of handler inference. Every success status counts, not just `200` — `.returns({ 201: schema })` overrides `TJson` on a `created()` route, and `.returns({ 200: A, 201: B })` yields `A | B`. Error-only maps such as `.returns({ 404: schema })` declare no success status, so `TJson` stays on handler inference.
 3. **Fallback**: `unknown` if neither source is available.
 
 ---

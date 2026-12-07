@@ -23,12 +23,15 @@ Anything passed to `next({ ... })` merges into `state` for the remaining pipelin
 
 ```text
 src/routes/
-├── $.ts                    ->  injects { requestId }
+├── $.ts                    ->  injects { locale }  (reads req headers)
 ├── admin.ts                ->  injects { user }   (reads ctx.db)
-└── admin/billing/
+└── admin/
     ├── billing.ts          ->  injects { org }    (reads state.user)
-    └── invoices.get.ts     ->  sees state.requestId + state.user + state.org
+    └── billing/
+        └── invoices.get.ts ->  sees state.locale + state.user + state.org
 ```
+
+Note that `requestId` is not injected here: it exists on every request, so it comes from `ctx` (see [Application](/docs/guides/getting-started/application)). `state` is only for values that appear after a layout runs.
 
 Each layer only names what it adds. `billing.ts` can read `state.user` because `admin.ts` above it declared it — and TypeScript knows that, so no assertion is needed:
 
@@ -46,7 +49,7 @@ The terminal route receives the union of every ancestor:
 
 ```ts title="src/routes/admin/billing/invoices.get.ts"
 export default t.get("/admin/billing/invoices").handler(({ state }) => {
-  // state.requestId, state.user, state.org — all inferred
+  // state.locale, state.user, state.org — all inferred
   return json({ org: state.org.slug, by: state.user.email });
 });
 ```

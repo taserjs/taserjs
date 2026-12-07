@@ -89,7 +89,7 @@ export default t.any("/webhooks/stripe", ["GET", "POST"]).handler(({ req }) => {
 
 **`t.all(path)`** — every verb. Use it as a subtree fallback, not as a substitute for `t.any()`:
 
-```ts title="src/routes/proxy.all.ts"
+```ts title="src/routes/proxy/$.all.ts"
 import { t } from "@taserjs/router";
 import { methodNotAllowed } from "@taserjs/router/reply";
 

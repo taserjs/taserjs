@@ -69,7 +69,7 @@ import type { InferResponseType } from "@taserjs/client";
 
 import { api } from "../lib/api.js";
 
-type User = InferResponseType<typeof api.users._id.$get>;
+export type User = InferResponseType<typeof api.users._id.$get>;
 
 export function useUser(id: string) {
   return useQuery({
@@ -77,11 +77,13 @@ export function useUser(id: string) {
     queryFn: async () => {
       const res = await api.users._id.$get({ param: { id } });
       if (!res.ok) throw new Error("Failed to load user");
-      return (await res.json()) as User;
+      return res.json();
     },
   });
 }
 ```
+
+`res.json()` already returns `Promise<User>`, so no cast is needed — `InferResponseType` is only used here to make the type available to other parts of the codebase.
 
 ---
 
@@ -90,7 +92,7 @@ export function useUser(id: string) {
 <Card
   title="Testing"
   href="/docs/guides/deployment-and-testing/testing"
-  description="Call these endpoints in-process with app.fetch() and stub boot services with createTaserApp()."
+  description="Call these endpoints in-process with app.request() and stub boot services with createTaserApp()."
 />
 
 <Card
