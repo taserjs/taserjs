@@ -94,3 +94,31 @@ describe("leaf shape", () => {
     void $.users.$post.queryOptions;
   });
 });
+
+describe("key() typing", () => {
+  it("exists on branches and leaves", () => {
+    expectTypeOf($.users.key).toBeFunction();
+    expectTypeOf($.users.$get.key).toBeFunction();
+    expectTypeOf($.key).toBeFunction();
+  });
+
+  it("returns a readonly key", () => {
+    expectTypeOf($.users.key()).toEqualTypeOf<readonly unknown[]>();
+  });
+
+  it("accepts the oRPC-shaped options bag", () => {
+    expectTypeOf($.users.key).toBeCallableWith({ type: "query" });
+  });
+});
+
+describe("mutationKey() typing", () => {
+  it("exists on mutation verbs only", () => {
+    expectTypeOf($.users.$post.mutationKey).toBeFunction();
+    // @ts-expect-error - $get is a query; mutationKey is not exposed
+    void $.users.$get.mutationKey;
+  });
+
+  it("returns a readonly key", () => {
+    expectTypeOf($.users.$post.mutationKey()).toEqualTypeOf<readonly unknown[]>();
+  });
+});

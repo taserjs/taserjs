@@ -139,6 +139,42 @@ api.users.$get.queryKey({}, { scope: [tenantId] });
 // ["taser", "users", tenantId]
 ```
 
+### Partial Keys (`key()`)
+
+TanStack matches by **prefix**, so `key()` returns just the path. Every node has one — the root, branches, and leaves alike:
+
+```ts
+api.key(); // []                  — everything
+api.admin.key(); // ["admin"]           — everything under /admin
+api.admin.reports.key(); // ["admin", "reports"]
+api.users.$get.key(); // ["users"]           — same as the leaf's queryKey prefix
+```
+
+Pass it straight to invalidation instead of hand-writing array literals:
+
+```ts
+// After creating a report, refresh anything under /admin:
+await queryClient.invalidateQueries({ queryKey: api.admin.key() });
+
+// Or a single endpoint's cached variants:
+await queryClient.invalidateQueries({ queryKey: api.users.$get.key() });
+```
+
+`key()` accepts an optional `{ type }` bag for signature parity with oRPC; the value does not change the key.
+
+### Mutation Keys (`mutationKey()`)
+
+`mutationOptions()` derives its key from the path plus the verb. Read the same key directly when you need it standalone:
+
+```ts
+api.admin.reports.$post.mutationKey(); // ["admin", "reports", "$post"]
+
+// Track all in-flight report creations
+useIsMutating({ mutationKey: api.admin.reports.$post.mutationKey() });
+```
+
+Both `key()` and `mutationKey()` honour `keyPrefix`, so they stay consistent with the query keys.
+
 ---
 
 ## 6. Errors

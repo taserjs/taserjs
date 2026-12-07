@@ -1,45 +1,34 @@
 import type { ClientRequestOptions } from "@taserjs/client";
 
 /**
- * Runtime half of the adapter.
- *
- * This module imports nothing from `@tanstack/query-core` (the import above is
- * type-only). The objects below are structurally compatible with TanStack's
- * `QueryKey`, `QueryFunction`, and options shapes, so consumers who only call
- * `queryKey` never load the peer.
+ * Runtime half of the adapter. Imports nothing from `@tanstack/query-core`;
+ * the returned objects are structurally compatible `queryKey` / `queryFn`
+ * shapes, so `queryKey`-only consumers never load the peer.
  */
 
-/** The shape `queryOptions` returns; structurally assignable to TanStack's `UseQueryOptions`. */
+/** Structurally assignable to TanStack's `UseQueryOptions`. */
 export type TaserQueryOptions<TData> = {
   queryKey: readonly unknown[];
   queryFn: (context: QueryFunctionContext) => Promise<TData>;
 };
 
-/** The shape `mutationOptions` returns; structurally assignable to `UseMutationOptions`. */
+/** Structurally assignable to TanStack's `UseMutationOptions`. */
 export type TaserMutationOptions<TData, TVariables> = {
   mutationKey: readonly unknown[];
   mutationFn: (variables: TVariables, context: MutationFunctionContext) => Promise<TData>;
 };
 
-/**
- * The subset of TanStack's `QueryFunctionContext` the adapter reads.
- * Every field is optional so the adapter accepts any context TanStack passes,
- * including the richer object `injectSignal` variants provide.
- */
+/** The fields the adapter reads from TanStack's query context. */
 export type QueryFunctionContext = {
   signal?: AbortSignal;
   [key: string]: unknown;
 };
 
-/**
- * TanStack's mutation function context (`MutationFunctionContext`). It carries
- * no `signal`, so the adapter reads only what it can rely on across versions.
- */
+/** TanStack's mutation context; unlike the query one it carries no `signal`. */
 export type MutationFunctionContext = {
   [key: string]: unknown;
 };
 
-/** Anything the client accepts as its first argument. */
 export type ClientInput =
   | {
       param?: Record<string, unknown>;
@@ -55,10 +44,7 @@ function isParamSegment(segment: string): boolean {
   return segment === "*" || PARAM_PREFIXES.some((prefix) => segment.startsWith(prefix));
 }
 
-/**
- * Drops `undefined`, empty objects, and empty arrays so that
- * `{ query: { page: undefined } }` keys identically to `{}`.
- */
+/** Drops `undefined` and empty containers so `{ query: {} }` keys like `{}`. */
 function compact(value: unknown): unknown {
   if (Array.isArray(value)) {
     const items = value.map(compact).filter((item) => item !== undefined);
@@ -87,11 +73,8 @@ function stableSortEntries(value: Record<string, unknown>): [string, unknown][] 
 }
 
 /**
- * Builds a deterministic cache key from a route's proxy path plus its input.
- *
- * Dynamic segments are dropped from the path and their bound values appended in
- * sorted order, so `$.users._id.$get({ param: { id } })` keys as
- * `["users", ["id", "u1"]]` — stable across renders and safe for hydration.
+ * Builds a deterministic key: path segments, then bound params in sorted order,
+ * then `{ query }` / `{ body }`.
  */
 export function buildQueryKey(
   segments: readonly string[],
@@ -115,12 +98,7 @@ export function buildQueryKey(
   return key;
 }
 
-/**
- * Thrown by `queryFn` / `mutationFn` when the server answers non-2xx.
- *
- * The typed client resolves a `Response` for every status and never throws;
- * this error is what makes TanStack treat `4xx`/`5xx` as failures.
- */
+/** Rejects non-2xx: the client resolves every status and never throws. */
 export class TaserQueryError<TBody = unknown> extends Error {
   readonly response: Response;
   readonly status: number;

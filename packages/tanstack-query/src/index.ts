@@ -4,6 +4,8 @@ export type {
   AdapterInput,
   AdapterOutput,
   CreateTanStackQueryUtilsOptions,
+  KeyLeaf,
+  KeyOptions,
   MutationArgs,
   MutationCallOptions,
   MutationLeaf,
@@ -14,6 +16,7 @@ export type {
   QueryLeaf,
   QueryMethodKey,
   TanStackMutationLeaf,
+  TanStackQueryBranch,
   TanStackQueryLeaf,
   TanStackQueryUtils,
 } from "./utils.js";

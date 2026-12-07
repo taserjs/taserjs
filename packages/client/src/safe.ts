@@ -1,25 +1,20 @@
 import type { ClientResponse, ClientResponseFormat, SuccessStatusCode } from "./types.js";
 
 /**
- * Value-based error handling for `@taserjs/client`, in the spirit of oRPC's `safe()`.
- *
- * The client resolves a `Response` for every status and never throws, so the
- * alternative is an `if (!res.ok)` ladder. `safe()` turns that into a single
- * discriminated value:
+ * Value-based error handling, in the spirit of oRPC's `safe()`:
  *
  * ```ts
  * const result = await safe(api.users._id.$get({ param: { id } }));
  * if (result.isSuccess) return result.data.email;
- * if (result.status === 404) return result.error.message; // typed by .returns()
+ * return result.error; // parsed body, or undefined when not JSON
  * ```
  *
- * Unlike oRPC there is no `isDefined` discriminant: oRPC separates *declared*
- * error types from transport errors, while Taser.js describes errors as status
- * codes on `.returns()`. `status` carries that distinction, which keeps the
- * union flat and narrowing predictable.
+ * No `isDefined` discriminant (oRPC has one because it separates declared error
+ * types from transport errors); Taser describes errors as status codes on
+ * `.returns()`, so `status` carries that distinction.
  */
 
-/** A handler answered 2xx; `data` is the decoded payload for the route's format. */
+/** A handler answered 2xx; `data` is decoded per the route's format. */
 export type SafeSuccess<TData> = {
   readonly isSuccess: true;
   readonly data: TData;
@@ -28,7 +23,7 @@ export type SafeSuccess<TData> = {
   readonly response: Response;
 };
 
-/** A handler answered non-2xx; `error` is the parsed body (or `undefined` when not JSON). */
+/** A handler answered non-2xx; `error` is the parsed JSON body, if any. */
 export type SafeFailure<TError = unknown> = {
   readonly isSuccess: false;
   readonly data: undefined;
@@ -53,10 +48,7 @@ export type SafeData<T> =
 /** The wire format of a client method, defaulting to `"json"`. */
 export type SafeFormat<T> = ResponseOf<T> extends ClientResponse<any, infer F> ? F : "json";
 
-/**
- * Error bodies declared through `.returns()`, as a union of the non-success
- * schemas' output types.
- */
+/** Error body union declared by `.returns()` non-success statuses. */
 export type InferErrorBody<TRoute> = TRoute extends {
   readonly $Infer?: { readonly Returns?: infer TReturns };
 }
@@ -88,11 +80,7 @@ async function readErrorBody(response: Response): Promise<unknown> {
   }
 }
 
-/**
- * Decodes a successful response according to the route's declared format, so a
- * `blob()` route yields a `Blob` and a `text()` route yields a string instead of
- * failing on `response.json()`.
- */
+/** Decodes by format, so a `blob()` route yields a `Blob` rather than failing on `json()`. */
 async function decodeSuccess(response: Response, format: ClientResponseFormat): Promise<unknown> {
   switch (format) {
     case "text":
@@ -110,11 +98,8 @@ async function decodeSuccess(response: Response, format: ClientResponseFormat): 
 }
 
 /**
- * Resolves the response format.
- *
- * Over the wire the `_format` stamp does not survive serialisation, so
- * `Content-Type` is the primary signal; the stamp is used when present
- * (`safe()` called on an in-process response).
+ * `_format` does not survive serialisation, so `Content-Type` is the primary
+ * signal; the stamp is used when present (an in-process response).
  */
 function readFormat(response: Response): ClientResponseFormat {
   const stamped = (response as { _format?: ClientResponseFormat })._format;
@@ -138,17 +123,13 @@ function readFormat(response: Response): ClientResponseFormat {
     return "binary";
   }
 
-  // An empty body (204) or an unknown type is best read as JSON, matching the
-  // previous default so existing behaviour does not change.
+  // Unknown or empty (204) bodies read as JSON, preserving the previous default.
   return "json";
 }
 
 /**
- * Awaits a client call and splits success from failure without throwing on
- * non-2xx statuses.
- *
- * A transport failure (DNS, abort, offline) still rejects: `safe()` models HTTP
- * outcomes, not network errors, so callers keep normal `try/catch` for those.
+ * Splits a client call into success/failure. Transport errors (offline, abort)
+ * still reject, so `try/catch` remains correct for those.
  */
 export async function safe<TRequest extends Promise<any>>(
   request: TRequest,

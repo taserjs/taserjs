@@ -2,16 +2,16 @@ import { withDefaultHeaders } from "./headers.js";
 import { isPlainObjectOrArray } from "./object.js";
 
 /**
- * Wire format of a typed reply. Mirrors Hono's `KnownResponseFormat` so the
- * client can narrow `json()` / `text()` the same way `hc` does.
+ * Wire format of a typed reply, mirroring Hono's `KnownResponseFormat` so the
+ * client narrows `json()` / `text()` the same way `hc` does.
  */
 export type ResponseFormat = "json" | "text" | "html" | "binary" | "stream" | "redirect";
 
 /**
  * A `Response` carrying its payload and format at the type level.
  *
- * `TFormat` defaults to `"json"` so every existing declaration stays valid;
- * helpers that are not JSON stamp their own format.
+ * `TFormat` defaults to `"json"` so existing declarations stay valid; non-JSON
+ * helpers stamp their own format.
  */
 export interface TypedResponse<
   T = unknown,
@@ -31,11 +31,9 @@ export type ExtractStatus<
 > = TInit extends { status: infer S extends number } ? S : TDefault;
 
 /**
- * The format a `createReply`-style helper will emit for a given payload:
- * strings pass through as text, everything else is serialised as JSON.
- *
- * `any` (from an intentional cast) is treated as JSON: `unknown extends T` is
- * the only reliable way to detect it, since `[any] extends [string]` is true.
+ * The format a `createReply` helper emits: strings pass through as text,
+ * everything else is JSON. `unknown extends T` detects `any` from a cast, since
+ * `[any] extends [string]` is true and would wrongly report text.
  */
 export type FormatOf<T> = unknown extends T ? "json" : [T] extends [string] ? "text" : "json";
 
@@ -43,7 +41,7 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const TEXT_HEADERS = { "content-type": "text/plain; charset=utf-8" };
 const HTML_HEADERS = { "content-type": "text/html; charset=utf-8" };
 
-/** Every helper funnels through here so `_data`, `_status`, and `_format` reach clients. */
+/** Where `createReply`-style helpers funnel so `_data`, `_status`, `_format` reach clients. */
 function typedResponse<T, TStatus extends number, TFormat extends ResponseFormat>(
   body: BodyInit | null,
   init: ResponseInit | undefined,
@@ -67,9 +65,8 @@ function typedResponse<T, TStatus extends number, TFormat extends ResponseFormat
 }
 
 /**
- * A reply helper that auto-detects JSON for plain objects/arrays and otherwise
- * passes the body through. The format is inferred from `T` so a string payload
- * types as text and anything else as JSON.
+ * Auto-detects JSON for plain objects/arrays, otherwise passes the body through.
+ * The format is inferred from `T`, so a string payload types as text.
  */
 function createReply<TStatus extends number>(defaultStatus: TStatus) {
   return function <T = unknown, const TInit extends ResponseInit = ResponseInit>(

@@ -21,7 +21,7 @@ export interface SSEInit extends ResponseInit {
 
 const OCTET_STREAM = "application/octet-stream";
 
-/** Stamps the typed-reply metadata clients read, without changing the body. */
+/** Stamps typed-reply metadata without touching the body. */
 function stampFormat<T, TStatus extends number, TFormat extends ResponseFormat>(
   response: Response,
   data: T,

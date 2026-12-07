@@ -8,77 +8,84 @@ import {
   type TaserQueryOptions,
 } from "./runtime.js";
 
-/** Client proxy methods that map to a TanStack query. */
 export type QueryMethodKey = "$get" | "$query";
 
-/** Client proxy methods that map to a TanStack mutation. */
 export type MutationMethodKey = "$post" | "$put" | "$patch" | "$delete";
 
-/** Client proxy methods that are neither query nor mutation: callable, but given no helpers. */
+/** Callable, but given no TanStack helpers. */
 export type PassthroughMethodKey = "$options";
 
 type AnyMethod = (...args: any[]) => Promise<ClientResponse<any>>;
 
-/** The input object a client method accepts (`{ param, query, body, headers }`). */
+/** The `{ param, query, body, headers }` object a client method accepts. */
 export type AdapterInput<F> = F extends (...args: any[]) => Promise<ClientResponse<any>>
   ? InferRequestType<F>
   : never;
 
-/** The inferred JSON payload of a client method. */
 export type AdapterOutput<F> = F extends (...args: any[]) => Promise<ClientResponse<infer O>>
   ? O
   : never;
 
 type InputIsOptional<F> = undefined extends AdapterInput<F> ? true : false;
 
-/** Arguments for `queryOptions` / `queryKey`; the input is omitted when nothing is required. */
+/** The input argument is omitted when the route requires nothing. */
 export type QueryArgs<F> =
   InputIsOptional<F> extends true
     ? [input?: AdapterInput<F>, options?: QueryCallOptions]
     : [input: AdapterInput<F>, options?: QueryCallOptions];
 
 export type QueryCallOptions = {
-  /** Per-call client overrides (`{ headers, fetch, init }`), forwarded verbatim. */
   request?: ClientRequestOptions;
-  /** Extra key segments appended for scoping, e.g. a tenant id. */
+  /** Extra key segments, e.g. a tenant id. */
   scope?: readonly unknown[];
 };
 
-/** Arguments for `mutationOptions`. */
 export type MutationArgs<TVariables> = [options?: MutationCallOptions<TVariables>];
 
 export type MutationCallOptions<TVariables> = {
-  /** Per-call client overrides (`{ headers, fetch, init }`), forwarded verbatim. */
   request?: ClientRequestOptions;
-  /** Override the derived mutation key. */
   mutationKey?: readonly unknown[];
-  /** Map the caller's variables onto the client's input object. */
+  /** Map caller variables onto the client's `{ body, param, … }` input. */
   mapInput?: (variables: TVariables) => AdapterInput<never>;
 };
 
-/** Helpers attached to a query-capable leaf (`$get`, `$query`). */
 export type QueryLeaf<F> = {
-  /** Deterministic cache key, stable across renders and safe for hydration. */
   queryKey: (...args: QueryArgs<F>) => readonly unknown[];
-  /** Options for `useQuery`, `prefetchQuery`, `ensureQueryData`, and friends. */
   queryOptions: (...args: QueryArgs<F>) => TaserQueryOptions<AdapterOutput<F>>;
 };
 
-/** Helpers attached to a mutation-capable leaf (`$post`, `$put`, `$patch`, `$delete`). */
 export type MutationLeaf<F, TVariables> = {
   mutationOptions: (
     ...args: MutationArgs<TVariables>
   ) => TaserMutationOptions<AdapterOutput<F>, TVariables>;
+  /** The default key `mutationOptions()` uses; handy for `useIsMutating({ mutationKey })`. */
+  mutationKey: (options?: MutationCallOptions<TVariables>) => readonly unknown[];
+};
+
+/** Options for `key()`, mirroring the subset oRPC supports. */
+export type KeyOptions<TInput = unknown> = {
+  input?: TInput;
+  /** Restrict the key to one operation kind; omitted means "any". */
+  type?: "query" | "mutation";
 };
 
 /**
- * A decorated leaf: the original client method (still callable, same signature)
- * plus its TanStack helpers. Default mutation variables are the method's own input.
+ * A partial-match key for `invalidateQueries` / `useIsFetching`.
+ *
+ * `key()` exists at every level of the tree, so `$.admin.key()` matches every
+ * cached query under `/admin` — `["admin"]` is a prefix of `["admin", "reports"]`.
  */
-export type TanStackQueryLeaf<F> = F & QueryLeaf<F>;
+export type KeyLeaf<TInput = unknown> = {
+  key: (options?: KeyOptions<TInput>) => readonly unknown[];
+};
 
-/** A mutation-capable leaf: the client method plus `mutationOptions`. */
-export type TanStackMutationLeaf<F, TVariables = AdapterInput<F>> = F & MutationLeaf<F, TVariables>;
+/** The client method (still callable) plus its query helpers. */
+export type TanStackQueryLeaf<F> = F & QueryLeaf<F> & KeyLeaf;
+
+/** The client method (still callable) plus `mutationOptions`. */
+export type TanStackMutationLeaf<F, TVariables = AdapterInput<F>> = F &
+  MutationLeaf<F, TVariables> &
+  KeyLeaf;
 
 type Decorate<F, K extends string> = K extends QueryMethodKey
   ? TanStackQueryLeaf<F>
@@ -86,25 +93,24 @@ type Decorate<F, K extends string> = K extends QueryMethodKey
     ? TanStackMutationLeaf<F>
     : F;
 
-/**
- * Maps a typed client onto itself, adding helpers to every `$verb` leaf while
- * preserving path segments, `_id` dynamic properties, and call signatures.
- */
-export type TanStackQueryUtils<TClient> = TClient extends (...args: any[]) => any
-  ? TClient
+/** A branch node: still traversable, and able to produce a partial key. */
+export type TanStackQueryBranch<TClient> = TanStackQueryUtils<TClient> & KeyLeaf;
+
+/** Maps a typed client onto itself, adding helpers to each `$verb` leaf. */
+export type TanStackQueryUtils<TClient> = [TClient] extends [(...args: any[]) => any]
+  ? KeyLeaf<TClient>
   : {
       [K in keyof TClient]: K extends string
         ? TClient[K] extends AnyMethod
           ? Decorate<TClient[K], K>
-          : TanStackQueryUtils<TClient[K]>
+          : K extends "$get" | "$query" | "$post" | "$put" | "$patch" | "$delete" | "$options"
+            ? TClient[K]
+            : TanStackQueryBranch<TClient[K]>
         : TClient[K];
-    };
+    } & KeyLeaf;
 
 export interface CreateTanStackQueryUtilsOptions {
-  /**
-   * Segments prepended to every key. Defaults to `[]`.
-   * Set e.g. `["taser"]` to namespace keys inside a shared `QueryClient`.
-   */
+  /** Segments prepended to every key, e.g. `["taser"]` in a shared `QueryClient`. */
   keyPrefix?: readonly unknown[];
 }
 
@@ -150,10 +156,15 @@ function decorateLeaf(
     };
   };
 
+  const mutationKey = (...args: unknown[]) => {
+    const [callOptions] = args as [MutationCallOptions<unknown> | undefined];
+    return callOptions?.mutationKey ?? [...keyPrefix, ...path];
+  };
+
   const mutationOptions = (...args: unknown[]) => {
     const [callOptions] = args as [MutationCallOptions<unknown> | undefined];
     return {
-      mutationKey: callOptions?.mutationKey ?? [...keyPrefix, ...path],
+      mutationKey: mutationKey(callOptions),
       mutationFn: createMutationFn(
         (vars, options) => callable(vars as never, options as never),
         callOptions?.request,
@@ -162,24 +173,33 @@ function decorateLeaf(
     };
   };
 
+  const branchKey = createBranchKey(keyPrefix, segments);
+
   return new Proxy(callable as never, {
     get(target, prop, receiver) {
       if (prop === "queryKey") return queryKey;
       if (prop === "queryOptions") return QUERY_METHODS.has(methodKey) ? queryOptions : undefined;
+      if (prop === "mutationKey") {
+        return MUTATION_METHODS.has(methodKey) ? mutationKey : undefined;
+      }
       if (prop === "mutationOptions") {
         return MUTATION_METHODS.has(methodKey) ? mutationOptions : undefined;
       }
+      if (prop === "key") return branchKey;
       return Reflect.get(target, prop, receiver);
     },
   });
 }
 
 /**
- * Extends an existing typed client with TanStack helpers.
- *
- * The client instance is reused rather than rebuilt, so `baseUrl`, `headers`,
- * `fetch`, and interceptors all behave exactly as they do today.
+ * A partial-match key: the path itself. `$.admin.key()` matches every cached
+ * entry beneath `/admin`, because `["admin"]` is a prefix of each full key.
  */
+function createBranchKey(keyPrefix: readonly unknown[], path: readonly string[]) {
+  return (_options?: KeyOptions): readonly unknown[] => [...keyPrefix, ...path];
+}
+
+/** Decorates an existing client in place, so its options and interceptors keep working. */
 export function createTanStackQueryUtils<TClient>(
   client: TClient,
   options: CreateTanStackQueryUtilsOptions = {},
@@ -204,6 +224,7 @@ export function createTanStackQueryUtils<TClient>(
   function wrapBranch(path: readonly string[], target: Record<string | symbol, unknown>): unknown {
     return new Proxy(target, {
       get(node, prop, receiver) {
+        if (prop === "key") return createBranchKey(keyPrefix, path);
         if (typeof prop !== "string") return Reflect.get(node, prop, receiver);
         const child = Reflect.get(node, prop, receiver);
         if (child === undefined) return child;
