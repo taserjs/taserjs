@@ -6,7 +6,7 @@ icon: Waypoints
 
 import { Callout } from "fumadocs-ui/components/callout";
 
-`@taserjs/tanstack-query` adds TanStack Query helpers to an existing `@taserjs/client` instance. Every key, query, and mutation is inferred from your `AppManifest`, so a renamed route breaks `tsc` instead of a cache key.
+`@taserjs/tanstack-query` turns a Taser.js client into TanStack Query helpers. It owns `@taserjs/client` for you — one install, one import — and infers every key, query, and mutation from your `AppManifest`, so a renamed route breaks `tsc` instead of a cache key.
 
 ---
 
@@ -16,24 +16,45 @@ import { Callout } from "fumadocs-ui/components/callout";
 pnpm add @taserjs/tanstack-query @tanstack/query-core
 ```
 
-`@tanstack/query-core` is a peer dependency, not a bundled one — the adapter never imports it at runtime. It works with every framework binding (`@tanstack/react-query`, `@tanstack/vue-query`, `@tanstack/solid-query`, `@tanstack/svelte-query`), because it only produces plain option objects.
+`@taserjs/client` is a dependency, so you do not install it separately. `@tanstack/query-core` is a peer dependency, not a bundled one — the adapter never imports it at runtime. It works with every framework binding (`@tanstack/react-query`, `@tanstack/vue-query`, `@tanstack/solid-query`, `@tanstack/svelte-query`), because it only produces plain option objects.
 
 ---
 
-## 2. Wrap Your Client
+## 2. Create the Utils
+
+`createQueryUtils()` builds the client and decorates it in one call:
 
 ```ts title="src/lib/api.ts"
-import { createClient } from "@taserjs/client";
-import { createTanStackQueryUtils } from "@taserjs/tanstack-query";
+import { createQueryUtils } from "@taserjs/tanstack-query";
 
 import type { AppManifest } from "../.taserjs/routes.gen.js";
 
-const client = createClient<AppManifest>({ baseUrl: "/api" });
-
-export const api = createTanStackQueryUtils(client);
+export const api = createQueryUtils<AppManifest>({ baseUrl: "/api" });
 ```
 
-The original client is reused, not rebuilt, so `baseUrl`, `headers`, `fetch`, and interceptors keep working. Each `$verb` method stays callable exactly as before — the helpers are attached alongside it.
+It accepts every `createClient` option — `baseUrl`, `headers`, `fetch`, `onRequest`, `onResponse` — plus `keyPrefix`.
+
+Each `$verb` method stays callable exactly as before; the helpers are attached alongside it.
+
+### Reusing an existing client
+
+If you already created a client, pass it as `client` instead of the client options. The two forms are mutually exclusive:
+
+```ts title="src/lib/api.ts"
+import { createClient } from "@taserjs/client";
+import { createQueryUtils } from "@taserjs/tanstack-query";
+
+import type { AppManifest } from "../.taserjs/routes.gen.js";
+
+const client = createClient<AppManifest>({
+  baseUrl: "/api",
+  headers: () => ({ authorization: `Bearer ${token()}` }),
+});
+
+export const api = createQueryUtils({ client, keyPrefix: ["taser"] });
+```
+
+The client is reused, not rebuilt, so its options, interceptors, and identity keep working. Reach for this form when the client is composed elsewhere or shared with non-TanStack callers.
 
 ---
 
@@ -129,7 +150,7 @@ Dynamic segments are removed from the path and their bound values appended in so
 Prefix every key when sharing a `QueryClient` with other data sources:
 
 ```ts
-export const api = createTanStackQueryUtils(client, { keyPrefix: ["taser"] });
+export const api = createQueryUtils<AppManifest>({ baseUrl: "/api", keyPrefix: ["taser"] });
 ```
 
 Add per-call scope segments, such as a tenant or workspace id, as the second argument:
@@ -232,6 +253,7 @@ api.users.$get.queryOptions(
 - **No React hooks.** `queryOptions` composes with `useQuery` in any framework binding, so a hooks layer would only duplicate it.
 - **No request batching.** Each call is an independent `fetch`, matching `@taserjs/client`.
 - **No cache-key magic beyond the route.** Keys reflect the URL and validated input; anything else you add belongs in `scope` or the route path.
+- **No re-export of the client API.** `createClient`, `safe`, and the client types stay in `@taserjs/client`. This package only adds query helpers.
 
 ---
 

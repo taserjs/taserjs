@@ -657,6 +657,10 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/tanstack-query:
+    dependencies:
+      '@taserjs/client':
+        specifier: workspace:*
+        version: link:../client
     devDependencies:
       '@standard-schema/spec':
         specifier: 'catalog:'
@@ -664,9 +668,6 @@ importers:
       '@tanstack/query-core':
         specifier: ^5.108.6
         version: 5.108.6
-      '@taserjs/client':
-        specifier: workspace:*
-        version: link:../client
       '@taserjs/router':
         specifier: workspace:*
         version: link:../router

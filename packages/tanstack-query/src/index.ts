@@ -1,9 +1,10 @@
-export { createTanStackQueryUtils } from "./utils.js";
+export { createQueryUtils } from "./utils.js";
 
 export type {
   AdapterInput,
   AdapterOutput,
-  CreateTanStackQueryUtilsOptions,
+  ClientFactoryOptions,
+  ExistingClientOptions,
   KeyLeaf,
   KeyOptions,
   MutationArgs,
@@ -15,6 +16,7 @@ export type {
   QueryCallOptions,
   QueryLeaf,
   QueryMethodKey,
+  QueryUtilsOptions,
   TanStackMutationLeaf,
   TanStackQueryBranch,
   TanStackQueryLeaf,

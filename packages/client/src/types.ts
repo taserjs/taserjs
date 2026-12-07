@@ -46,14 +46,8 @@ export type CreateClientOptions = {
 export type ClientResponseFormat = "json" | "text" | "html" | "binary" | "stream" | "redirect";
 
 /**
- * A `Response` whose body accessors are narrowed by the route's declared format,
- * the way Hono's `hc` narrows `json()`/`text()`.
- *
- * `TFormat` defaults to `"json"` so existing annotations keep compiling. The
- * optional `_data` / `_format` fields mirror the reply helpers so downstream
- * types can recover the payload without re-deriving it from the accessors
- * (`json()` is `never` for non-JSON routes). They are type-level only over HTTP;
- * `safe()` still prefers them when a response is produced in-process.
+ * A `Response` narrowed by format, the way Hono's `hc` does.
+ * `_data` / `_format` are type-level carriers so `safe()` can recover the payload.
  */
 export type ClientResponse<TJson = unknown, TFormat extends ClientResponseFormat = "json"> = Omit<
   Response,
@@ -97,11 +91,7 @@ type ExtractSingleHandlerData<T> = T extends {
             : D
         : unknown;
 
-/**
- * The format a route's handler declares, read the same way `_data` is:
- * a `.returns()` contract is JSON, otherwise the reply helper's `_format`.
- * Falls back to `"json"` for routes that return a bare `Response`.
- */
+/** A `.returns()` contract is JSON; otherwise the format comes from the reply helper. */
 type ExtractSingleHandlerFormat<T> = T extends { readonly _format?: infer F }
   ? F extends ClientResponseFormat
     ? F
@@ -143,10 +133,8 @@ export type InferredJsonOutput<Route> = [ExtractReturnsSuccess<RouteReturns<Rout
   : ExtractReturnsSuccess<RouteReturns<Route>>;
 
 /**
- * The wire format inferred for a route.
- *
- * A `.returns()` contract always describes JSON; otherwise the format comes from
- * the reply helper the handler returns (`text()`, `blob()`, `sse()`, …).
+ * The wire format inferred for a route: `.returns()` is always JSON, otherwise
+ * it comes from the reply helper (`text()`, `blob()`, `sse()`, …).
  */
 export type InferredResponseFormat<Route> = [ExtractReturnsSuccess<RouteReturns<Route>>] extends [
   never,

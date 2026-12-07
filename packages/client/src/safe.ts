@@ -1,17 +1,8 @@
 import type { ClientResponse, ClientResponseFormat, SuccessStatusCode } from "./types.js";
 
 /**
- * Value-based error handling, in the spirit of oRPC's `safe()`:
- *
- * ```ts
- * const result = await safe(api.users._id.$get({ param: { id } }));
- * if (result.isSuccess) return result.data.email;
- * return result.error; // parsed body, or undefined when not JSON
- * ```
- *
- * No `isDefined` discriminant (oRPC has one because it separates declared error
- * types from transport errors); Taser describes errors as status codes on
- * `.returns()`, so `status` carries that distinction.
+ * `isDefined` is deliberately absent: Taser declares errors as status codes on
+ * `.returns()`, so `status` is the discriminant.
  */
 
 /** A handler answered 2xx; `data` is decoded per the route's format. */
@@ -34,10 +25,10 @@ export type SafeFailure<TError = unknown> = {
 
 export type SafeResult<TData, TError = unknown> = SafeSuccess<TData> | SafeFailure<TError>;
 
-/** The client method's resolved response type; accepts a promise or an already-resolved value. */
+/** The client method's resolved response type. */
 type ResponseOf<T> = T extends Promise<infer R> ? R : T;
 
-/** Payload type a client method resolves to. Reads the phantom `_data` carrier. */
+/** Reads the phantom `_data` carrier. */
 export type SafeData<T> =
   ResponseOf<T> extends { readonly _data?: infer Data }
     ? [Data] extends [never]
@@ -97,10 +88,7 @@ async function decodeSuccess(response: Response, format: ClientResponseFormat): 
   }
 }
 
-/**
- * `_format` does not survive serialisation, so `Content-Type` is the primary
- * signal; the stamp is used when present (an in-process response).
- */
+/** `_format` is lost over the wire, so `Content-Type` is the primary signal. */
 function readFormat(response: Response): ClientResponseFormat {
   const stamped = (response as { _format?: ClientResponseFormat })._format;
   if (stamped) return stamped;
@@ -123,7 +111,6 @@ function readFormat(response: Response): ClientResponseFormat {
     return "binary";
   }
 
-  // Unknown or empty (204) bodies read as JSON, preserving the previous default.
   return "json";
 }
 

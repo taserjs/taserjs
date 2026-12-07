@@ -1,18 +1,12 @@
 import type { QueryKey, MutationOptions, QueryOptions } from "@tanstack/query-core";
-import { createClient } from "@taserjs/client";
 import { describe, expectTypeOf, it } from "vitest";
 
-import { createTanStackQueryUtils } from "../src/index.js";
+import { createQueryUtils } from "../src/index.js";
 import type { AppManifest } from "./fixture/routes.gen.js";
 
-/**
- * Parity guard: the adapter must produce objects TanStack accepts *without a
- * cast*. These assertions use the real `@tanstack/query-core` types, so they
- * fail if the structural shapes ever drift from what the library requires.
- */
-const api = createClient<AppManifest>({ baseUrl: "http://api.test" });
-const $ = createTanStackQueryUtils(api);
+const $ = createQueryUtils<AppManifest>({ baseUrl: "http://api.test" });
 
+/** Guards against the structural shapes drifting from what TanStack requires. */
 describe("@tanstack/query-core compatibility", () => {
   it("queryOptions satisfies QueryOptions", () => {
     const options = $.users.$get.queryOptions({ query: { page: "1" } });

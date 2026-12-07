@@ -53,10 +53,12 @@
     "lint": "oxlint .",
     "prepublishOnly": "pnpm run build"
   },
+  "dependencies": {
+    "@taserjs/client": "workspace:*"
+  },
   "devDependencies": {
     "@standard-schema/spec": "catalog:",
     "@tanstack/query-core": "^5.108.6",
-    "@taserjs/client": "workspace:*",
     "@taserjs/router": "workspace:*",
     "@taserjs/runtime": "workspace:*",
     "publint": "catalog:",
@@ -66,8 +68,7 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@tanstack/query-core": ">=5.80.2",
-    "@taserjs/client": "workspace:*"
+    "@tanstack/query-core": ">=5.80.2"
   },
   "engines": {
     "node": ">=20.19"

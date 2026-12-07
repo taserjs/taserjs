@@ -1,7 +1,7 @@
 import { createClient } from "@taserjs/client";
 import { describe, expect, it, vi } from "vitest";
 
-import { TaserQueryError, buildQueryKey, createTanStackQueryUtils } from "../src/index.js";
+import { TaserQueryError, buildQueryKey, createQueryUtils } from "../src/index.js";
 
 type Captured = { url: string; init: RequestInit | undefined };
 
@@ -73,10 +73,10 @@ describe("buildQueryKey", () => {
   });
 });
 
-describe("createTanStackQueryUtils", () => {
+describe("createQueryUtils", () => {
   it("exposes queryKey and queryOptions on $get", () => {
     const { client } = makeClient(() => jsonOk({ users: [] }));
-    const $ = createTanStackQueryUtils(client);
+    const $ = createQueryUtils({ client });
 
     expect($.users.$get.queryKey({ query: { page: 1 } })).toEqual([
       "users",
@@ -87,7 +87,7 @@ describe("createTanStackQueryUtils", () => {
 
   it("does not expose query helpers on mutation verbs", () => {
     const { client } = makeClient(() => jsonOk({}));
-    const $ = createTanStackQueryUtils(client);
+    const $ = createQueryUtils({ client });
 
     const leaf = $.users.$post as unknown as Record<string, unknown>;
     expect(leaf.queryOptions).toBeUndefined();
@@ -96,7 +96,7 @@ describe("createTanStackQueryUtils", () => {
 
   it("returns the parsed JSON payload from queryFn", async () => {
     const { client, captured } = makeClient(() => jsonOk({ users: [{ id: 1 }] }));
-    const $ = createTanStackQueryUtils(client);
+    const $ = createQueryUtils({ client });
 
     const options = $.users.$get.queryOptions({ query: { page: 2 } });
     await expect(options.queryFn({})).resolves.toEqual({ users: [{ id: 1 }] });
@@ -111,7 +111,7 @@ describe("createTanStackQueryUtils", () => {
           headers: { "content-type": "application/json" },
         }),
     );
-    const $ = createTanStackQueryUtils(client);
+    const $ = createQueryUtils({ client });
 
     const options = $.users._id.$get.queryOptions({ param: { id: "nope" } });
     await expect(options.queryFn({})).rejects.toBeInstanceOf(TaserQueryError);
@@ -128,7 +128,7 @@ describe("createTanStackQueryUtils", () => {
 
   it("forwards an AbortSignal into the underlying request", async () => {
     const { client, captured } = makeClient(() => jsonOk({ ok: true }));
-    const $ = createTanStackQueryUtils(client);
+    const $ = createQueryUtils({ client });
     const controller = new AbortController();
 
     await $.users.$get.queryOptions().queryFn({ signal: controller.signal });
@@ -137,7 +137,7 @@ describe("createTanStackQueryUtils", () => {
 
   it("maps mutation variables through mapInput", async () => {
     const { client, captured } = makeClient(() => jsonOk({ id: "u1" }));
-    const $ = createTanStackQueryUtils(client);
+    const $ = createQueryUtils({ client });
 
     const options = ($.users.$post as any).mutationOptions({
       mapInput: (variables: { name: string }) => ({ body: variables }),
@@ -150,7 +150,7 @@ describe("createTanStackQueryUtils", () => {
 
   it("applies keyPrefix and per-call scope", () => {
     const { client } = makeClient(() => jsonOk({}));
-    const $ = createTanStackQueryUtils(client, { keyPrefix: ["taser"] });
+    const $ = createQueryUtils({ client, keyPrefix: ["taser"] });
 
     expect($.users.$get.queryKey({}, { scope: ["tenant-1"] })).toEqual([
       "taser",
@@ -161,7 +161,7 @@ describe("createTanStackQueryUtils", () => {
 
   it("keeps the decorated leaf callable with its original signature", async () => {
     const { client } = makeClient(() => jsonOk({ users: [] }));
-    const $ = createTanStackQueryUtils(client);
+    const $ = createQueryUtils({ client });
 
     const res = await $.users.$get({ query: { page: 1 } });
     expect(res.status).toBe(200);
@@ -170,9 +170,64 @@ describe("createTanStackQueryUtils", () => {
 
   it("leaves non-method properties intact", () => {
     const { client } = makeClient(() => jsonOk({}));
-    const $ = createTanStackQueryUtils(client);
+    const $ = createQueryUtils({ client });
 
     expect($.users._id).toBeDefined();
     expect(($.users as unknown as Record<string, unknown>).then).toBeUndefined();
+  });
+});
+
+describe("client factory form", () => {
+  it("builds a client from the same options", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonOk({ users: [{ id: 1 }] }),
+    );
+    const $ = createQueryUtils<typeof manifest>({
+      baseUrl: "http://api.test",
+      fetch: fetchImpl as unknown as typeof fetch,
+    });
+
+    await expect($.users.$get.queryOptions().queryFn({})).resolves.toEqual({
+      users: [{ id: 1 }],
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("normalises baseUrl the same way createClient does", async () => {
+    const captured: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      captured.push(typeof input === "string" ? input : input.toString());
+      return jsonOk({});
+    });
+
+    const $ = createQueryUtils<typeof manifest>({
+      baseUrl: "http://api.test/",
+      fetch: fetchImpl as unknown as typeof fetch,
+    });
+
+    await $.users.$get.queryOptions().queryFn({});
+    await $.users.$get();
+    expect(captured).toEqual(["http://api.test/users", "http://api.test/users"]);
+  });
+
+  it("applies keyPrefix without leaking it into the client options", () => {
+    const $ = createQueryUtils<typeof manifest>({
+      baseUrl: "http://api.test",
+      keyPrefix: ["taser"],
+    });
+
+    expect($.users.$get.queryKey()).toEqual(["taser", "users"]);
+    expect($.users.key()).toEqual(["taser", "users"]);
+  });
+
+  it("reuses the supplied client instead of building another", async () => {
+    const { client, fetchImpl } = makeClient(() => jsonOk({ from: "supplied" }));
+
+    const $ = createQueryUtils({ client });
+
+    await expect($.users.$get.queryOptions().queryFn({})).resolves.toEqual({
+      from: "supplied",
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
   });
 });

@@ -1,11 +1,6 @@
 import type { ClientRequestOptions } from "@taserjs/client";
 
-/**
- * Runtime half of the adapter. Imports nothing from `@tanstack/query-core`;
- * the returned objects are structurally compatible `queryKey` / `queryFn`
- * shapes, so `queryKey`-only consumers never load the peer.
- */
-
+// Nothing imports `@tanstack/query-core`: these shapes are structural, so the peer never loads.
 /** Structurally assignable to TanStack's `UseQueryOptions`. */
 export type TaserQueryOptions<TData> = {
   queryKey: readonly unknown[];
@@ -72,10 +67,7 @@ function stableSortEntries(value: Record<string, unknown>): [string, unknown][] 
     .filter(([, item]) => item !== undefined);
 }
 
-/**
- * Builds a deterministic key: path segments, then bound params in sorted order,
- * then `{ query }` / `{ body }`.
- */
+/** Deterministic: path segments, bound params sorted, then `{ query }` / `{ body }`. */
 export function buildQueryKey(
   segments: readonly string[],
   input: ClientInput = undefined,

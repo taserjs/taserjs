@@ -1,17 +1,15 @@
 import { createClient, type InferRequestType } from "@taserjs/client";
 import { describe, expectTypeOf, it } from "vitest";
 
-import { createTanStackQueryUtils, type TaserQueryOptions } from "../src/index.js";
+import { createQueryUtils, type TaserQueryOptions } from "../src/index.js";
 import type { AppManifest } from "./fixture/routes.gen.js";
 
 const api = createClient<AppManifest>({ baseUrl: "http://api.test" });
-const $ = createTanStackQueryUtils(api);
+const $ = createQueryUtils<AppManifest>({ baseUrl: "http://api.test" });
 
 /**
- * Assertions use direct assignability rather than `expectTypeOf(...).returns`
- * because the decorated leaf is an *intersection* of the client method and its
- * TanStack helpers; `ReturnType` over an intersection collapses to `any`, which
- * would make the assertion pass regardless of the real type.
+ * Direct assignability, not `expectTypeOf(...).returns`: the decorated leaf is an
+ * intersection, and `ReturnType` over one collapses to `any`, making it vacuous.
  */
 type IsAny<T> = 0 extends 1 & T ? true : false;
 
@@ -108,6 +106,28 @@ describe("key() typing", () => {
 
   it("accepts the oRPC-shaped options bag", () => {
     expectTypeOf($.users.key).toBeCallableWith({ type: "query" });
+  });
+});
+
+describe("client factory form", () => {
+  it("infers the manifest from the type argument", () => {
+    const options = $.users._id.$get.queryOptions({ param: { id: "u1" } });
+    type Payload = Awaited<ReturnType<typeof options.queryFn>>;
+
+    expectTypeOf<Payload>().toEqualTypeOf<{ id: string; email: string }>();
+  });
+
+  it("accepts a pre-built client and keeps its exact type", () => {
+    const decorated = createQueryUtils({ client: api });
+    const options = decorated.users._id.$get.queryOptions({ param: { id: "u1" } });
+    type Payload = Awaited<ReturnType<typeof options.queryFn>>;
+
+    expectTypeOf<Payload>().toEqualTypeOf<{ id: string; email: string }>();
+  });
+
+  it("rejects mixing the two forms", () => {
+    // @ts-expect-error - `baseUrl` belongs to the factory branch, not the client branch
+    createQueryUtils({ client: api, baseUrl: "http://api.test" });
   });
 });
 

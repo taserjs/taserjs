@@ -1,4 +1,11 @@
-import type { ClientRequestOptions, ClientResponse, InferRequestType } from "@taserjs/client";
+import { createClient } from "@taserjs/client";
+import type {
+  Client,
+  ClientRequestOptions,
+  ClientResponse,
+  CreateClientOptions,
+  InferRequestType,
+} from "@taserjs/client";
 
 import {
   buildQueryKey,
@@ -70,10 +77,8 @@ export type KeyOptions<TInput = unknown> = {
 };
 
 /**
- * A partial-match key for `invalidateQueries` / `useIsFetching`.
- *
- * `key()` exists at every level of the tree, so `$.admin.key()` matches every
- * cached query under `/admin` — `["admin"]` is a prefix of `["admin", "reports"]`.
+ * A partial-match key: `$.admin.key()` matches every cached query under `/admin`,
+ * since `["admin"]` prefixes `["admin", "reports"]`.
  */
 export type KeyLeaf<TInput = unknown> = {
   key: (options?: KeyOptions<TInput>) => readonly unknown[];
@@ -109,10 +114,18 @@ export type TanStackQueryUtils<TClient> = [TClient] extends [(...args: any[]) =>
         : TClient[K];
     } & KeyLeaf;
 
-export interface CreateTanStackQueryUtilsOptions {
+export interface QueryUtilsOptions {
   /** Segments prepended to every key, e.g. `["taser"]` in a shared `QueryClient`. */
   keyPrefix?: readonly unknown[];
 }
+
+/** Build the client from scratch; inference flows from `AppManifest`. */
+export type ClientFactoryOptions = QueryUtilsOptions & CreateClientOptions;
+
+/** Decorate a client you already created and configured. */
+export type ExistingClientOptions<TClient> = QueryUtilsOptions & {
+  client: TClient;
+};
 
 const QUERY_METHODS = new Set<string>(["$get", "$query"] satisfies QueryMethodKey[]);
 const MUTATION_METHODS = new Set<string>([
@@ -199,12 +212,19 @@ function createBranchKey(keyPrefix: readonly unknown[], path: readonly string[])
   return (_options?: KeyOptions): readonly unknown[] => [...keyPrefix, ...path];
 }
 
-/** Decorates an existing client in place, so its options and interceptors keep working. */
-export function createTanStackQueryUtils<TClient>(
-  client: TClient,
-  options: CreateTanStackQueryUtilsOptions = {},
-): TanStackQueryUtils<TClient> {
-  const keyPrefix = options.keyPrefix ?? [];
+/**
+ * Adds TanStack Query helpers to a client. Pass client options to build one,
+ * or `client` to decorate an existing one — the two are mutually exclusive.
+ */
+export function createQueryUtils<TClient>(
+  options: ExistingClientOptions<TClient>,
+): TanStackQueryUtils<TClient>;
+export function createQueryUtils<TApp = never>(
+  options?: ClientFactoryOptions,
+): TanStackQueryUtils<Client<TApp>>;
+export function createQueryUtils(options: ClientFactoryOptions | ExistingClientOptions<unknown> = {}) {
+  const { keyPrefix = [], ...rest } = options;
+  const client = "client" in options ? options.client : createClient(rest as CreateClientOptions);
 
   function wrap(path: readonly string[], value: unknown): unknown {
     if (typeof value === "function") {
@@ -233,5 +253,5 @@ export function createTanStackQueryUtils<TClient>(
     });
   }
 
-  return wrap([], client) as TanStackQueryUtils<TClient>;
+  return wrap([], client) as never;
 }
