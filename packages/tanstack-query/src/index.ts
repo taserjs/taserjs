@@ -11,7 +11,6 @@ export type {
   MutationCallOptions,
   MutationLeaf,
   MutationMethodKey,
-  PassthroughMethodKey,
   QueryArgs,
   QueryCallOptions,
   QueryLeaf,

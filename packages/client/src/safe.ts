@@ -1,4 +1,4 @@
-import type { ClientResponse, ClientResponseFormat, SuccessStatusCode } from "./types.js";
+import type { ClientResponseFormat, SuccessStatusCode } from "./types.js";
 
 /**
  * `isDefined` is deliberately absent: Taser declares errors as status codes on
@@ -36,31 +36,6 @@ export type SafeData<T> =
       : Data
     : unknown;
 
-/** The wire format of a client method, defaulting to `"json"`. */
-export type SafeFormat<T> = ResponseOf<T> extends ClientResponse<any, infer F> ? F : "json";
-
-/** Error body union declared by `.returns()` non-success statuses. */
-export type InferErrorBody<TRoute> = TRoute extends {
-  readonly $Infer?: { readonly Returns?: infer TReturns };
-}
-  ? ExtractErrorSchemaOutputs<TReturns>
-  : TRoute extends { readonly returns?: infer TReturns }
-    ? ExtractErrorSchemaOutputs<TReturns>
-    : never;
-
-type ExtractErrorSchemaOutputs<TReturns> =
-  TReturns extends Record<number, unknown>
-    ? {
-        [K in keyof TReturns]: K extends SuccessStatusCode
-          ? never
-          : TReturns[K] extends { readonly "~standard": { readonly types?: infer Types } }
-            ? NonNullable<Types> extends { readonly output: infer O }
-              ? O
-              : unknown
-            : unknown;
-      }[keyof TReturns]
-    : never;
-
 async function readErrorBody(response: Response): Promise<unknown> {
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("json")) return undefined;
@@ -84,7 +59,9 @@ async function decodeSuccess(response: Response, format: ClientResponseFormat): 
     case "redirect":
       return undefined;
     default:
-      return response.json();
+      // 204 and empty bodies are valid JSON-less successes.
+      if (response.status === 204) return undefined;
+      return response.json().catch(() => undefined);
   }
 }
 
@@ -121,7 +98,6 @@ function readFormat(response: Response): ClientResponseFormat {
 export async function safe<TRequest extends Promise<any>>(
   request: TRequest,
 ): Promise<SafeResult<SafeData<TRequest>, unknown>>;
-export async function safe(request: Promise<Response>): Promise<SafeResult<unknown, unknown>>;
 export async function safe(request: Promise<Response>): Promise<SafeResult<unknown, unknown>> {
   const response = await request;
 

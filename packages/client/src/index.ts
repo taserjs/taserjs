@@ -1,14 +1,7 @@
 export { createClient } from "./client.js";
 export { formBody } from "./form-body.js";
 export { safe } from "./safe.js";
-export type {
-  InferErrorBody,
-  SafeData,
-  SafeFailure,
-  SafeFormat,
-  SafeResult,
-  SafeSuccess,
-} from "./safe.js";
+export type { SafeData, SafeFailure, SafeResult, SafeSuccess } from "./safe.js";
 export type {
   Client,
   ClientArgsFor,

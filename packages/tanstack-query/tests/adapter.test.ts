@@ -139,7 +139,7 @@ describe("createQueryUtils", () => {
     const { client, captured } = makeClient(() => jsonOk({ id: "u1" }));
     const $ = createQueryUtils({ client });
 
-    const options = ($.users.$post as any).mutationOptions({
+    const options = $.users.$post.mutationOptions({
       mapInput: (variables: { name: string }) => ({ body: variables }),
     });
 
@@ -175,13 +175,44 @@ describe("createQueryUtils", () => {
     expect($.users._id).toBeDefined();
     expect(($.users as unknown as Record<string, unknown>).then).toBeUndefined();
   });
+
+  it("keeps node identity stable across accesses", () => {
+    const { client } = makeClient(() => jsonOk({}));
+    const $ = createQueryUtils({ client });
+
+    // React deps and memoised props compare by reference.
+    expect($.users).toBe($.users);
+    expect($.users.$get).toBe($.users.$get);
+  });
+
+  it("decodes text routes as text instead of failing on json()", async () => {
+    const { client } = makeClient(
+      () => new Response("hello", { headers: { "content-type": "text/plain" } }),
+    );
+    const $ = createQueryUtils({ client });
+
+    await expect($.users.$get.queryOptions().queryFn({})).resolves.toBe("hello");
+  });
+
+  it("rejects with the parsed body on a non-2xx text response", async () => {
+    const { client } = makeClient(
+      () => new Response("boom", { status: 500, headers: { "content-type": "text/plain" } }),
+    );
+    const $ = createQueryUtils({ client });
+
+    const error = (await $.users.$get
+      .queryOptions()
+      .queryFn({})
+      .catch((e: unknown) => e)) as TaserQueryError;
+    expect(error).toBeInstanceOf(TaserQueryError);
+    expect(error.status).toBe(500);
+    expect(error.body).toBeUndefined();
+  });
 });
 
 describe("client factory form", () => {
   it("builds a client from the same options", async () => {
-    const fetchImpl = vi.fn(async () =>
-      jsonOk({ users: [{ id: 1 }] }),
-    );
+    const fetchImpl = vi.fn(async () => jsonOk({ users: [{ id: 1 }] }));
     const $ = createQueryUtils<typeof manifest>({
       baseUrl: "http://api.test",
       fetch: fetchImpl as unknown as typeof fetch,

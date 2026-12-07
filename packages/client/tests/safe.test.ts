@@ -130,6 +130,24 @@ describe("safe() runtime", () => {
     expect(result.response).toBeInstanceOf(Response);
     expect(result.response.headers.get("content-type")).toContain("application/json");
   });
+
+  it("treats 204 as a successful empty payload", async () => {
+    const api = makeClient(() => new Response(null, { status: 204 }));
+    const result = await safe(api.plain.$get());
+
+    expect(result.isSuccess).toBe(true);
+    expect(result.data).toBeUndefined();
+  });
+
+  it("tolerates an empty JSON body instead of throwing", async () => {
+    const api = makeClient(
+      () => new Response("", { headers: { "content-type": "application/json" } }),
+    );
+    const result = await safe(api.plain.$get());
+
+    expect(result.isSuccess).toBe(true);
+    expect(result.data).toBeUndefined();
+  });
 });
 
 describe("safe() types", () => {

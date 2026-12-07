@@ -107,7 +107,7 @@ export function CreateReport() {
 }
 ```
 
-If your component already has its own variables shape, map it:
+If your component already has its own variables shape, map it. Variables are then inferred from `mapInput`'s parameter rather than the route's input:
 
 ```ts
 const create = useMutation(

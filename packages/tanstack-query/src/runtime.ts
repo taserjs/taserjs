@@ -1,4 +1,4 @@
-import type { ClientRequestOptions } from "@taserjs/client";
+import { safe, type ClientRequestOptions } from "@taserjs/client";
 
 // Nothing imports `@tanstack/query-core`: these shapes are structural, so the peer never loads.
 /** Structurally assignable to TanStack's `UseQueryOptions`. */
@@ -24,14 +24,16 @@ export type MutationFunctionContext = {
   [key: string]: unknown;
 };
 
-export type ClientInput =
-  | {
-      param?: Record<string, unknown>;
-      query?: Record<string, unknown>;
-      body?: unknown;
-      headers?: unknown;
-    }
-  | undefined;
+/**
+ * The facets of a client call input. `buildQueryKey` ignores `headers`
+ * (they must not affect cache identity), but `mapInput` may set them.
+ */
+export type ClientInput = {
+  param?: Record<string, unknown>;
+  query?: Record<string, unknown>;
+  body?: unknown;
+  headers?: Record<string, string>;
+};
 
 const PARAM_PREFIXES = ["_", ":"] as const;
 
@@ -70,7 +72,7 @@ function stableSortEntries(value: Record<string, unknown>): [string, unknown][] 
 /** Deterministic: path segments, bound params sorted, then `{ query }` / `{ body }`. */
 export function buildQueryKey(
   segments: readonly string[],
-  input: ClientInput = undefined,
+  input: ClientInput = {},
 ): readonly unknown[] {
   const pathSegments = segments.filter((segment) => !isParamSegment(segment));
   const key: unknown[] = [...pathSegments];
@@ -106,16 +108,6 @@ export class TaserQueryError<TBody = unknown> extends Error {
   }
 }
 
-async function parseErrorBody(response: Response): Promise<unknown> {
-  const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.includes("json")) return undefined;
-  try {
-    return await response.json();
-  } catch {
-    return undefined;
-  }
-}
-
 function mergeSignal(
   base: ClientRequestOptions | undefined,
   signal: AbortSignal | undefined,
@@ -125,10 +117,11 @@ function mergeSignal(
 }
 
 async function unwrap(response: Response): Promise<unknown> {
-  if (!response.ok) {
-    throw new TaserQueryError(response, await parseErrorBody(response));
+  const result = await safe(Promise.resolve(response));
+  if (!result.isSuccess) {
+    throw new TaserQueryError(response, result.error);
   }
-  return response.json();
+  return result.data;
 }
 
 /** Wraps a client method into a `queryFn` that rejects on non-2xx. */

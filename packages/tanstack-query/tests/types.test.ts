@@ -80,6 +80,14 @@ describe("mutationOptions", () => {
 
     expectTypeOf<Payload>().toEqualTypeOf<{ created: boolean; name: string }>();
   });
+
+  it("infers caller variables from mapInput", () => {
+    const options = $.users.$post.mutationOptions({
+      mapInput: (variables: { name: string }) => ({ body: variables }),
+    });
+
+    expectTypeOf(options.mutationFn).toBeCallableWith({ name: "Ann" }, {});
+  });
 });
 
 describe("leaf shape", () => {

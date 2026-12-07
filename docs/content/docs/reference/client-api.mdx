@@ -209,7 +209,7 @@ if (result.isSuccess) {
 }
 ```
 
-`safe()` also reads the status **once**, so `result.status` is stable for logging and retry decisions. Decoding follows the route's format: a `text()` route yields a string, a `blob()` route yields a `Blob`, and a `sse()`/`pipe()` route yields `response.body`.
+`safe()` also reads the status **once**, so `result.status` is stable for logging and retry decisions. Decoding follows the route's format: a `text()` route yields a string, a `blob()` route yields a `Blob`, and a `sse()`/`pipe()` route yields `response.body`. A `204` or an empty body resolves with `data: undefined` rather than throwing.
 
 Note the difference from oRPC's `safe()`: there is no `isDefined` discriminant, because Taser.js describes errors as **status codes** on `.returns()` rather than separate error definitions. `status` carries that distinction. A transport failure (offline, abort, DNS) still rejects, so keep `try/catch` for network errors.
 
@@ -231,7 +231,6 @@ import type {
   FormBody,
   FormBodyField,
   FormBodyInput,
-  InferErrorBody,
   InferRequestType,
   InferResponseFormat,
   InferResponseType,
@@ -242,7 +241,6 @@ import type {
   InferredResponseFormat,
   SafeData,
   SafeFailure,
-  SafeFormat,
   SafeResult,
   SafeSuccess,
   SuccessStatusCode,

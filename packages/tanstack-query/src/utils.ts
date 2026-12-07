@@ -11,6 +11,7 @@ import {
   buildQueryKey,
   createMutationFn,
   createQueryFn,
+  type ClientInput,
   type TaserMutationOptions,
   type TaserQueryOptions,
 } from "./runtime.js";
@@ -18,9 +19,6 @@ import {
 export type QueryMethodKey = "$get" | "$query";
 
 export type MutationMethodKey = "$post" | "$put" | "$patch" | "$delete";
-
-/** Callable, but given no TanStack helpers. */
-export type PassthroughMethodKey = "$options";
 
 type AnyMethod = (...args: any[]) => Promise<ClientResponse<any>>;
 
@@ -49,11 +47,11 @@ export type QueryCallOptions = {
 
 export type MutationArgs<TVariables> = [options?: MutationCallOptions<TVariables>];
 
-export type MutationCallOptions<TVariables> = {
+export type MutationCallOptions<TVariables = ClientInput> = {
   request?: ClientRequestOptions;
   mutationKey?: readonly unknown[];
   /** Map caller variables onto the client's `{ body, param, … }` input. */
-  mapInput?: (variables: TVariables) => AdapterInput<never>;
+  mapInput?: (variables: TVariables) => ClientInput;
 };
 
 export type QueryLeaf<F> = {
@@ -61,12 +59,13 @@ export type QueryLeaf<F> = {
   queryOptions: (...args: QueryArgs<F>) => TaserQueryOptions<AdapterOutput<F>>;
 };
 
-export type MutationLeaf<F, TVariables> = {
-  mutationOptions: (
+export type MutationLeaf<F> = {
+  /** `TVariables` is inferred from `mapInput`, so callers can use their own shape. */
+  mutationOptions: <TVariables = AdapterInput<F>>(
     ...args: MutationArgs<TVariables>
   ) => TaserMutationOptions<AdapterOutput<F>, TVariables>;
   /** The default key `mutationOptions()` uses; handy for `useIsMutating({ mutationKey })`. */
-  mutationKey: (options?: MutationCallOptions<TVariables>) => readonly unknown[];
+  mutationKey: (options?: Pick<MutationCallOptions, "mutationKey">) => readonly unknown[];
 };
 
 /** Options for `key()`, mirroring the subset oRPC supports. */
@@ -88,9 +87,9 @@ export type KeyLeaf<TInput = unknown> = {
 export type TanStackQueryLeaf<F> = F & QueryLeaf<F> & KeyLeaf;
 
 /** The client method (still callable) plus `mutationOptions`. */
-export type TanStackMutationLeaf<F, TVariables = AdapterInput<F>> = F &
-  MutationLeaf<F, TVariables> &
-  KeyLeaf;
+export type TanStackMutationLeaf<F> = F & MutationLeaf<F> & KeyLeaf;
+
+type ClientVerb = QueryMethodKey | MutationMethodKey | "$options";
 
 type Decorate<F, K extends string> = K extends QueryMethodKey
   ? TanStackQueryLeaf<F>
@@ -108,7 +107,7 @@ export type TanStackQueryUtils<TClient> = [TClient] extends [(...args: any[]) =>
       [K in keyof TClient]: K extends string
         ? TClient[K] extends AnyMethod
           ? Decorate<TClient[K], K>
-          : K extends "$get" | "$query" | "$post" | "$put" | "$patch" | "$delete" | "$options"
+          : K extends ClientVerb
             ? TClient[K]
             : TanStackQueryBranch<TClient[K]>
         : TClient[K];
@@ -127,22 +126,14 @@ export type ExistingClientOptions<TClient> = QueryUtilsOptions & {
   client: TClient;
 };
 
-const QUERY_METHODS = new Set<string>(["$get", "$query"] satisfies QueryMethodKey[]);
-const MUTATION_METHODS = new Set<string>([
+const QUERY_METHODS: ReadonlySet<string> = new Set<QueryMethodKey>(["$get", "$query"]);
+const MUTATION_METHODS: ReadonlySet<string> = new Set<MutationMethodKey>([
   "$post",
   "$put",
   "$patch",
   "$delete",
-] satisfies MutationMethodKey[]);
+]);
 const METHOD_PATTERN = /^\$\w+$/;
-
-interface QueryInput {
-  request?: ClientRequestOptions;
-  scope?: readonly unknown[];
-  param?: Record<string, unknown>;
-  query?: Record<string, unknown>;
-  body?: unknown;
-}
 
 function decorateLeaf(
   callable: (...args: never[]) => Promise<unknown>,
@@ -153,12 +144,12 @@ function decorateLeaf(
   const segments = path.slice(0, -1);
 
   const queryKey = (...args: unknown[]): readonly unknown[] => {
-    const [input, callOptions] = args as [QueryInput | undefined, QueryCallOptions | undefined];
+    const [input, callOptions] = args as [ClientInput | undefined, QueryCallOptions | undefined];
     return [...keyPrefix, ...buildQueryKey(segments, input), ...(callOptions?.scope ?? [])];
   };
 
   const queryOptions = (...args: unknown[]) => {
-    const [input, callOptions] = args as [QueryInput | undefined, QueryCallOptions | undefined];
+    const [input, callOptions] = args as [ClientInput | undefined, QueryCallOptions | undefined];
     return {
       queryKey: queryKey(...args),
       queryFn: createQueryFn(
@@ -222,15 +213,25 @@ export function createQueryUtils<TClient>(
 export function createQueryUtils<TApp = never>(
   options?: ClientFactoryOptions,
 ): TanStackQueryUtils<Client<TApp>>;
-export function createQueryUtils(options: ClientFactoryOptions | ExistingClientOptions<unknown> = {}) {
+export function createQueryUtils(
+  options: ClientFactoryOptions | ExistingClientOptions<unknown> = {},
+) {
   const { keyPrefix = [], ...rest } = options;
   const client = "client" in options ? options.client : createClient(rest as CreateClientOptions);
+
+  const leafCache = new WeakMap<object, unknown>();
+  const branchCache = new Map<string, unknown>();
+  const branchPath = (path: readonly string[]) => path.join("/");
 
   function wrap(path: readonly string[], value: unknown): unknown {
     if (typeof value === "function") {
       const methodKey = path[path.length - 1] ?? "";
       if (METHOD_PATTERN.test(methodKey)) {
-        return decorateLeaf(value as never, path, methodKey, keyPrefix);
+        const cachedLeaf = leafCache.get(value as object);
+        if (cachedLeaf) return cachedLeaf;
+        const leaf = decorateLeaf(value as never, path, methodKey, keyPrefix);
+        leafCache.set(value as object, leaf);
+        return leaf;
       }
       // Intermediate client nodes are callable too; keep walking their properties.
       return wrapBranch(path, value as unknown as Record<string | symbol, unknown>);
@@ -242,7 +243,10 @@ export function createQueryUtils(options: ClientFactoryOptions | ExistingClientO
   }
 
   function wrapBranch(path: readonly string[], target: Record<string | symbol, unknown>): unknown {
-    return new Proxy(target, {
+    const cacheKey = branchPath(path);
+    if (branchCache.has(cacheKey)) return branchCache.get(cacheKey);
+
+    const branch = new Proxy(target, {
       get(node, prop, receiver) {
         if (prop === "key") return createBranchKey(keyPrefix, path);
         if (typeof prop !== "string") return Reflect.get(node, prop, receiver);
@@ -251,6 +255,9 @@ export function createQueryUtils(options: ClientFactoryOptions | ExistingClientO
         return wrap([...path, prop], child);
       },
     });
+
+    branchCache.set(cacheKey, branch);
+    return branch;
   }
 
   return wrap([], client) as never;
