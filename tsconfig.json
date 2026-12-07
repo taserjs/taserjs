@@ -8,6 +8,7 @@
     { "path": "./packages/plugin" },
     { "path": "./packages/utils" },
     { "path": "./packages/client" },
+    { "path": "./packages/tanstack-query" },
     { "path": "./packages/create-taserjs" }
   ]
 }

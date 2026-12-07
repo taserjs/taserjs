@@ -1,0 +1,96 @@
+import { createClient, type InferRequestType } from "@taserjs/client";
+import { describe, expectTypeOf, it } from "vitest";
+
+import { createTanStackQueryUtils, type TaserQueryOptions } from "../src/index.js";
+import type { AppManifest } from "./fixture/routes.gen.js";
+
+const api = createClient<AppManifest>({ baseUrl: "http://api.test" });
+const $ = createTanStackQueryUtils(api);
+
+/**
+ * Assertions use direct assignability rather than `expectTypeOf(...).returns`
+ * because the decorated leaf is an *intersection* of the client method and its
+ * TanStack helpers; `ReturnType` over an intersection collapses to `any`, which
+ * would make the assertion pass regardless of the real type.
+ */
+type IsAny<T> = 0 extends 1 & T ? true : false;
+
+describe("inference is concrete, never any", () => {
+  it("does not degrade the client payload to any", () => {
+    const options = $.users.$get.queryOptions();
+    type Payload = Awaited<ReturnType<typeof options.queryFn>>;
+    expectTypeOf<IsAny<Payload>>().toEqualTypeOf<false>();
+  });
+
+  it("does not degrade a dynamic-segment payload to any", () => {
+    const options = $.users._id.$get.queryOptions({ param: { id: "u1" } });
+    type Payload = Awaited<ReturnType<typeof options.queryFn>>;
+    expectTypeOf<IsAny<Payload>>().toEqualTypeOf<false>();
+  });
+
+  it("does not degrade a mutation result to any", () => {
+    const options = $.users.$post.mutationOptions();
+    type Payload = Awaited<ReturnType<typeof options.mutationFn>>;
+    expectTypeOf<IsAny<Payload>>().toEqualTypeOf<false>();
+  });
+});
+
+describe("queryOptions payloads", () => {
+  it("carries the handler's response payload", () => {
+    const options = $.users.$get.queryOptions();
+    type Payload = Awaited<ReturnType<typeof options.queryFn>>;
+
+    expectTypeOf<Payload>().toEqualTypeOf<{ users: { id: number; name: string }[] }>();
+    expectTypeOf(options).toMatchTypeOf<TaserQueryOptions<Payload>>();
+  });
+
+  it("carries payloads through dynamic segments", () => {
+    const options = $.users._id.$get.queryOptions({ param: { id: "u1" } });
+    type Payload = Awaited<ReturnType<typeof options.queryFn>>;
+
+    expectTypeOf<Payload>().toEqualTypeOf<{ id: string; email: string }>();
+    // Negative control: the payload is the route's shape, not something else.
+    // @ts-expect-error - `email` is the only address field on this payload
+    const wrong: Payload = { phone: "123" };
+    void wrong;
+  });
+});
+
+describe("input enforcement", () => {
+  it("requires input when the route has required path params", () => {
+    // @ts-expect-error - `param.id` is required for /users/:id
+    $.users._id.$get.queryKey();
+  });
+
+  it("accepts input that satisfies the route schemas", () => {
+    expectTypeOf($.users._id.$get.queryKey).toBeCallableWith({ param: { id: "u1" } });
+    expectTypeOf($.users.$get.queryKey).toBeCallableWith({ query: { page: "2" } });
+  });
+});
+
+describe("mutationOptions", () => {
+  it("uses the route's input as the variables type", () => {
+    const options = $.users.$post.mutationOptions();
+    type Variables = Parameters<typeof options.mutationFn>[0];
+
+    expectTypeOf<Variables>().toEqualTypeOf<InferRequestType<typeof api.users.$post>>();
+  });
+
+  it("carries the response type into the mutation result", () => {
+    const options = $.users.$post.mutationOptions();
+    type Payload = Awaited<ReturnType<typeof options.mutationFn>>;
+
+    expectTypeOf<Payload>().toEqualTypeOf<{ created: boolean; name: string }>();
+  });
+});
+
+describe("leaf shape", () => {
+  it("stays callable with the original client signature", () => {
+    expectTypeOf($.users.$get).toBeCallableWith({ query: { page: "1" } });
+  });
+
+  it("has no query helpers on mutation verbs", () => {
+    // @ts-expect-error - $post is a mutation; queryOptions is not exposed
+    void $.users.$post.queryOptions;
+  });
+});

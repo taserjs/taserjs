@@ -1,4 +1,4 @@
 {
   "title": "Typed Client",
-  "pages": ["typed-client"]
+  "pages": ["typed-client", "tanstack-query"]
 }

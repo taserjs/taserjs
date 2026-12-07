@@ -1,0 +1,75 @@
+{
+  "name": "@taserjs/tanstack-query",
+  "version": "0.3.3",
+  "description": "TanStack Query adapter for Taser.js: infer query keys, queryOptions and mutationOptions from AppManifest",
+  "keywords": [
+    "api-client",
+    "end-to-end-types",
+    "query-options",
+    "rpc-client",
+    "standard-schema",
+    "tanstack-query",
+    "taserjs",
+    "type-safe-api",
+    "typescript"
+  ],
+  "license": "ISC",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taserjs/taserjs.git",
+    "directory": "packages/tanstack-query"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "clean": "rimraf dist",
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "lint": "oxlint .",
+    "prepublishOnly": "pnpm run build"
+  },
+  "devDependencies": {
+    "@standard-schema/spec": "catalog:",
+    "@tanstack/query-core": "^5.108.6",
+    "@taserjs/client": "workspace:*",
+    "@taserjs/router": "workspace:*",
+    "@taserjs/runtime": "workspace:*",
+    "publint": "catalog:",
+    "rimraf": "^6.1.4",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/query-core": ">=5.80.2",
+    "@taserjs/client": "workspace:*"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}

@@ -1,0 +1,206 @@
+---
+title: TanStack Query
+description: "Turn a Taser.js typed client into TanStack Query keys, queryOptions and mutationOptions with @taserjs/tanstack-query — no hand-written keys, no OpenAPI codegen."
+icon: Waypoints
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+`@taserjs/tanstack-query` adds TanStack Query helpers to an existing `@taserjs/client` instance. Every key, query, and mutation is inferred from your `AppManifest`, so a renamed route breaks `tsc` instead of a cache key.
+
+---
+
+## 1. Install
+
+```bash
+pnpm add @taserjs/tanstack-query @tanstack/query-core
+```
+
+`@tanstack/query-core` is a peer dependency, not a bundled one — the adapter never imports it at runtime. It works with every framework binding (`@tanstack/react-query`, `@tanstack/vue-query`, `@tanstack/solid-query`, `@tanstack/svelte-query`), because it only produces plain option objects.
+
+---
+
+## 2. Wrap Your Client
+
+```ts title="src/lib/api.ts"
+import { createClient } from "@taserjs/client";
+import { createTanStackQueryUtils } from "@taserjs/tanstack-query";
+
+import type { AppManifest } from "../.taserjs/routes.gen.js";
+
+const client = createClient<AppManifest>({ baseUrl: "/api" });
+
+export const api = createTanStackQueryUtils(client);
+```
+
+The original client is reused, not rebuilt, so `baseUrl`, `headers`, `fetch`, and interceptors keep working. Each `$verb` method stays callable exactly as before — the helpers are attached alongside it.
+
+---
+
+## 3. Queries
+
+`$get` and `$query` gain `queryKey` and `queryOptions`:
+
+```tsx title="src/components/user-card.tsx"
+import { useQuery } from "@tanstack/react-query";
+
+import { api } from "../lib/api.js";
+
+export function UserCard({ id }: { id: string }) {
+  const { data } = useQuery(api.users._id.$get.queryOptions({ param: { id } }));
+
+  //    data is { id: string; email: string } — inferred from the handler
+  return <span>{data?.email}</span>;
+}
+```
+
+The same call works in Vue, Solid, and Svelte:
+
+```ts
+// Vue
+const { data } = useQuery(api.users._id.$get.queryOptions({ param: { id } }));
+```
+
+Inputs are typed from the route's schemas. A route with required path params makes the argument mandatory; a route with no required input lets you call `queryOptions()` with nothing.
+
+---
+
+## 4. Mutations
+
+`$post`, `$put`, `$patch`, and `$delete` gain `mutationOptions`. Mutation variables are the method's own input object, so they line up with the route's `.body()`:
+
+```tsx title="src/components/create-report.tsx"
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { api } from "../lib/api.js";
+
+export function CreateReport() {
+  const queryClient = useQueryClient();
+
+  const create = useMutation({
+    ...api.admin.reports.$post.mutationOptions(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "reports"] }),
+  });
+
+  return <button onClick={() => create.mutate({ body: { title: "Q4 Metrics" } })}>Create</button>;
+}
+```
+
+If your component already has its own variables shape, map it:
+
+```ts
+const create = useMutation(
+  api.admin.reports.$post.mutationOptions({
+    mapInput: (variables: { title: string }) => ({ body: variables }),
+  }),
+);
+
+create.mutate({ title: "Q4 Metrics" });
+```
+
+---
+
+## 5. Cache Keys
+
+Keys are deterministic, so they are safe for hydration and `setQueryData`. The shape is:
+
+```
+[keyPrefix..., ...urlSegments, [paramName, value]..., { query }?, { body }?]
+```
+
+A few examples:
+
+| Call                                              | Key                                 |
+| :------------------------------------------------ | :---------------------------------- |
+| `api.users.$get.queryKey()`                       | `["users"]`                         |
+| `api.users._id.$get.queryKey({ param: { id } })`  | `["users", ["id", "…"]]`            |
+| `api.users.$get.queryKey({ query: { page: 1 } })` | `["users", { query: { page: 1 } }]` |
+| `api.admin.reports.$post.mutationKey` (default)   | `["admin", "reports", "$post"]`     |
+
+Two properties matter for correctness:
+
+- **Object key order is normalised**, so `{ page: 1, sort: "name" }` and `{ sort: "name", page: 1 }` produce the same key.
+- **Empty facets are dropped**, so `queryKey({ query: {} })` equals `queryKey()`.
+
+Dynamic segments are removed from the path and their bound values appended in sorted order, which keeps `users._id` distinct per `id` without embedding the parameter name in the path.
+
+### Namespacing
+
+Prefix every key when sharing a `QueryClient` with other data sources:
+
+```ts
+export const api = createTanStackQueryUtils(client, { keyPrefix: ["taser"] });
+```
+
+Add per-call scope segments, such as a tenant or workspace id, as the second argument:
+
+```ts
+api.users.$get.queryKey({}, { scope: [tenantId] });
+// ["taser", "users", tenantId]
+```
+
+---
+
+## 6. Errors
+
+The typed client resolves a `Response` for every status and never throws. TanStack, by contrast, treats a resolved value as success — so the adapter converts a non-2xx response into a rejection:
+
+```ts
+import { TaserQueryError } from "@taserjs/tanstack-query";
+
+useQuery({
+  ...api.users._id.$get.queryOptions({ param: { id } }),
+  retry: (failureCount, error) => {
+    // Do not retry client errors.
+    if (error instanceof TaserQueryError && error.status < 500) return false;
+    return failureCount < 2;
+  },
+});
+```
+
+`TaserQueryError` exposes the raw `response` and the parsed `body` (the `{ errors: [...] }` envelope from a `422`, for example).
+
+<Callout type="warn" title="Response validation is not a production guarantee">
+  `.returns()` contracts are enforced by `tsc` everywhere, but the runtime check is hard-disabled
+  when `NODE_ENV` is `production`. See [Response](/docs/guides/responses/response) for the exact
+  rule.
+</Callout>
+
+---
+
+## 7. Prefetching and SSR
+
+`queryOptions` returns a plain object, so it works with every `QueryClient` API:
+
+```ts
+// Server component / loader
+await queryClient.prefetchQuery(api.users._id.$get.queryOptions({ param: { id } }));
+
+// Hydrate on the client without a refetch
+queryClient.setQueryData(api.users._id.$get.queryKey({ param: { id } }), user);
+```
+
+Pass the client's `fetch` override when prefetching in-process, for example in a test or an SSR pass that calls the app directly:
+
+```ts
+api.users.$get.queryOptions(
+  { query: { page: "1" } },
+  { request: { fetch: (input, init) => app.fetch(new Request(input, init)) } },
+);
+```
+
+---
+
+## 8. What This Package Does Not Do
+
+- **No React hooks.** `queryOptions` composes with `useQuery` in any framework binding, so a hooks layer would only duplicate it.
+- **No request batching.** Each call is an independent `fetch`, matching `@taserjs/client`.
+- **No cache-key magic beyond the route.** Keys reflect the URL and validated input; anything else you add belongs in `scope` or the route path.
+
+---
+
+## Next
+
+- [Typed Client](/docs/guides/client/typed-client) — the underlying proxy, calling conventions, and response typing.
+- [Response](/docs/guides/responses/response) — `.returns()` contracts and where runtime validation applies.
+- [Testing](/docs/guides/deployment-and-testing/testing) — driving the compiled app in-process.
