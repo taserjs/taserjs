@@ -42,8 +42,27 @@ export type CreateClientOptions = {
   onResponse?: (res: Response, req: Request) => Response | Promise<Response | void> | void;
 };
 
-export type ClientResponse<TJson = unknown> = Omit<Response, "json"> & {
-  json(): Promise<TJson>;
+/** Wire formats the client narrows on; mirrors the reply helpers' `_format`. */
+export type ClientResponseFormat = "json" | "text" | "html" | "binary" | "stream" | "redirect";
+
+/**
+ * A `Response` whose body accessors are narrowed by the route's declared format,
+ * the way Hono's `hc` narrows `json()`/`text()`.
+ *
+ * `TFormat` defaults to `"json"` so existing annotations keep compiling. The
+ * optional `_data` / `_format` fields mirror the reply helpers so downstream
+ * types can recover the payload without re-deriving it from the accessors
+ * (`json()` is `never` for non-JSON routes). They are type-level only over HTTP;
+ * `safe()` still prefers them when a response is produced in-process.
+ */
+export type ClientResponse<TJson = unknown, TFormat extends ClientResponseFormat = "json"> = Omit<
+  Response,
+  "json" | "text"
+> & {
+  readonly _data?: TJson;
+  readonly _format?: TFormat;
+  json(): TFormat extends "json" ? Promise<TJson> : never;
+  text(): TFormat extends "text" | "html" ? Promise<TJson & string> : Promise<string>;
 };
 
 type RequiredKeys<T> = {
@@ -78,6 +97,24 @@ type ExtractSingleHandlerData<T> = T extends {
             : D
         : unknown;
 
+/**
+ * The format a route's handler declares, read the same way `_data` is:
+ * a `.returns()` contract is JSON, otherwise the reply helper's `_format`.
+ * Falls back to `"json"` for routes that return a bare `Response`.
+ */
+type ExtractSingleHandlerFormat<T> = T extends { readonly _format?: infer F }
+  ? F extends ClientResponseFormat
+    ? F
+    : "json"
+  : "json";
+
+type ExtractHandlerFormat<TReturn> =
+  Awaited<TReturn> extends infer T
+    ? [T] extends [never]
+      ? "json"
+      : ExtractSingleHandlerFormat<T>
+    : "json";
+
 type ExtractHandlerData<TReturn> =
   Awaited<TReturn> extends infer T
     ? [T] extends [never]
@@ -104,6 +141,18 @@ type RouteHandlerReturn<Route> = Route extends {
 export type InferredJsonOutput<Route> = [ExtractReturnsSuccess<RouteReturns<Route>>] extends [never]
   ? ExtractHandlerData<RouteHandlerReturn<Route>>
   : ExtractReturnsSuccess<RouteReturns<Route>>;
+
+/**
+ * The wire format inferred for a route.
+ *
+ * A `.returns()` contract always describes JSON; otherwise the format comes from
+ * the reply helper the handler returns (`text()`, `blob()`, `sse()`, …).
+ */
+export type InferredResponseFormat<Route> = [ExtractReturnsSuccess<RouteReturns<Route>>] extends [
+  never,
+]
+  ? ExtractHandlerFormat<RouteHandlerReturn<Route>>
+  : "json";
 
 type RouteParamsIn<Route> = Route extends {
   readonly $Infer?: { readonly ParamsIn?: infer P };
@@ -178,13 +227,16 @@ export type ClientArgsFor<Entry, Method> = Entry extends { readonly route: infer
         headers?: HeaderValue;
       };
 
+type EntryRoute<Entry> = Entry extends { readonly route: infer Route }
+  ? Route
+  : Entry extends { route: infer Route }
+    ? Route
+    : never;
+
 export type ClientMethodReturn<Entry> = Promise<
   ClientResponse<
-    Entry extends { readonly route: infer Route }
-      ? InferredJsonOutput<Route>
-      : Entry extends { route: infer Route }
-        ? InferredJsonOutput<Route>
-        : unknown
+    [EntryRoute<Entry>] extends [never] ? unknown : InferredJsonOutput<EntryRoute<Entry>>,
+    [EntryRoute<Entry>] extends [never] ? "json" : InferredResponseFormat<EntryRoute<Entry>>
   >
 >;
 
@@ -301,3 +353,10 @@ export type InferResponseType<T> = T extends (...args: any[]) => Promise<ClientR
   : T extends (...args: any[]) => Promise<Response>
     ? unknown
     : never;
+
+/** The wire format a client method resolves to — `"json"` for ordinary routes. */
+export type InferResponseFormat<T> = T extends (
+  ...args: any[]
+) => Promise<ClientResponse<any, infer F>>
+  ? F
+  : never;

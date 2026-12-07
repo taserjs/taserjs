@@ -1,10 +1,28 @@
 import { withDefaultHeaders } from "./headers.js";
 import { isPlainObjectOrArray } from "./object.js";
 
-export interface TypedResponse<T = unknown, TStatus extends number = number> extends Response {
+/**
+ * Wire format of a typed reply. Mirrors Hono's `KnownResponseFormat` so the
+ * client can narrow `json()` / `text()` the same way `hc` does.
+ */
+export type ResponseFormat = "json" | "text" | "html" | "binary" | "stream" | "redirect";
+
+/**
+ * A `Response` carrying its payload and format at the type level.
+ *
+ * `TFormat` defaults to `"json"` so every existing declaration stays valid;
+ * helpers that are not JSON stamp their own format.
+ */
+export interface TypedResponse<
+  T = unknown,
+  TStatus extends number = number,
+  TFormat extends ResponseFormat = "json",
+> extends Response {
   readonly _data?: T;
   readonly _status?: TStatus;
-  json(): Promise<T>;
+  readonly _format?: TFormat;
+  json(): TFormat extends "json" ? Promise<T> : never;
+  text(): TFormat extends "text" | "html" ? Promise<T & string> : Promise<string>;
 }
 
 export type ExtractStatus<
@@ -12,37 +30,52 @@ export type ExtractStatus<
   TInit extends ResponseInit | undefined,
 > = TInit extends { status: infer S extends number } ? S : TDefault;
 
+/**
+ * The format a `createReply`-style helper will emit for a given payload:
+ * strings pass through as text, everything else is serialised as JSON.
+ *
+ * `any` (from an intentional cast) is treated as JSON: `unknown extends T` is
+ * the only reliable way to detect it, since `[any] extends [string]` is true.
+ */
+export type FormatOf<T> = unknown extends T ? "json" : [T] extends [string] ? "text" : "json";
+
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const TEXT_HEADERS = { "content-type": "text/plain; charset=utf-8" };
 const HTML_HEADERS = { "content-type": "text/html; charset=utf-8" };
 
-/** Every helper funnels through here so `_data` and `_status` carry the typed payload for clients. */
-function typedResponse<T, TStatus extends number>(
+/** Every helper funnels through here so `_data`, `_status`, and `_format` reach clients. */
+function typedResponse<T, TStatus extends number, TFormat extends ResponseFormat>(
   body: BodyInit | null,
   init: ResponseInit | undefined,
   defaultStatus: number,
   headers: HeadersInit | undefined,
   data: T,
-): TypedResponse<T, TStatus> {
+  format: TFormat,
+): TypedResponse<T, TStatus, TFormat> {
   const status = init?.status ?? defaultStatus;
   const response = new Response(body, {
     ...init,
     status,
     ...(headers !== undefined ? { headers } : {}),
-  }) as TypedResponse<T, TStatus>;
+  }) as TypedResponse<T, TStatus, TFormat>;
 
   (response as any)._data = data;
   (response as any)._status = status;
+  (response as any)._format = format;
 
   return response;
 }
 
-/** A reply helper that auto-detects JSON for plain objects/arrays and otherwise passes the body through. */
+/**
+ * A reply helper that auto-detects JSON for plain objects/arrays and otherwise
+ * passes the body through. The format is inferred from `T` so a string payload
+ * types as text and anything else as JSON.
+ */
 function createReply<TStatus extends number>(defaultStatus: TStatus) {
   return function <T = unknown, const TInit extends ResponseInit = ResponseInit>(
     data?: T,
     init?: TInit,
-  ): TypedResponse<T, ExtractStatus<TStatus, TInit>> {
+  ): TypedResponse<T, ExtractStatus<TStatus, TInit>, FormatOf<T>> {
     let body: BodyInit | null;
     let headers: HeadersInit | undefined;
 
@@ -55,7 +88,16 @@ function createReply<TStatus extends number>(defaultStatus: TStatus) {
       body = data as BodyInit;
     }
 
-    return typedResponse(body, init, defaultStatus, headers, data as T);
+    const format: FormatOf<T> = (isPlainObjectOrArray(data) ? "json" : "text") as FormatOf<T>;
+
+    return typedResponse<T, ExtractStatus<TStatus, TInit>, FormatOf<T>>(
+      body,
+      init,
+      defaultStatus,
+      headers,
+      data as T,
+      format,
+    );
   };
 }
 
@@ -66,13 +108,14 @@ function createReply<TStatus extends number>(defaultStatus: TStatus) {
 export function json<T, const TInit extends ResponseInit = ResponseInit>(
   data: T,
   init?: TInit,
-): TypedResponse<T, ExtractStatus<200, TInit>> {
+): TypedResponse<T, ExtractStatus<200, TInit>, "json"> {
   return typedResponse(
     JSON.stringify(data),
     init,
     200,
     withDefaultHeaders(init?.headers, JSON_HEADERS),
     data,
+    "json",
   );
 }
 
@@ -88,31 +131,45 @@ export const accepted = createReply(202);
 /** HTTP 204 with a null body and no default headers. */
 export function noContent<const TInit extends ResponseInit = ResponseInit>(
   init?: TInit,
-): TypedResponse<null, ExtractStatus<204, TInit>> {
-  return typedResponse(null, init, 204, undefined, null);
+): TypedResponse<null, ExtractStatus<204, TInit>, "json"> {
+  return typedResponse(null, init, 204, undefined, null, "json");
 }
 
 /** Creates a plain text TypedResponse. */
 export function text<const TInit extends ResponseInit = ResponseInit>(
   data: string,
   init?: TInit,
-): TypedResponse<string, ExtractStatus<200, TInit>> {
-  return typedResponse(data, init, 200, withDefaultHeaders(init?.headers, TEXT_HEADERS), data);
+): TypedResponse<string, ExtractStatus<200, TInit>, "text"> {
+  return typedResponse(
+    data,
+    init,
+    200,
+    withDefaultHeaders(init?.headers, TEXT_HEADERS),
+    data,
+    "text",
+  );
 }
 
 /** Creates an HTML TypedResponse. */
 export function html<const TInit extends ResponseInit = ResponseInit>(
   data: string,
   init?: TInit,
-): TypedResponse<string, ExtractStatus<200, TInit>> {
-  return typedResponse(data, init, 200, withDefaultHeaders(init?.headers, HTML_HEADERS), data);
+): TypedResponse<string, ExtractStatus<200, TInit>, "html"> {
+  return typedResponse(
+    data,
+    init,
+    200,
+    withDefaultHeaders(init?.headers, HTML_HEADERS),
+    data,
+    "html",
+  );
 }
 
 /** Creates a redirect TypedResponse defaulting to 302. */
 export function redirect<const TInit extends ResponseInit = ResponseInit>(
   url: string | URL,
   init?: TInit,
-): TypedResponse<null, ExtractStatus<302, TInit>> {
+): TypedResponse<null, ExtractStatus<302, TInit>, "redirect"> {
   const location = typeof url === "string" ? url : url.toString();
 
   let headers: HeadersInit = { location };
@@ -121,7 +178,7 @@ export function redirect<const TInit extends ResponseInit = ResponseInit>(
     headers.set("location", location);
   }
 
-  return typedResponse(null, init, 302, headers, null);
+  return typedResponse(null, init, 302, headers, null, "redirect");
 }
 
 export const badRequest = createReply(400);

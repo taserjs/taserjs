@@ -1,4 +1,5 @@
 import { withDefaultHeaders } from "./headers.js";
+import { type ResponseFormat, type TypedResponse } from "./reply.js";
 
 export interface SSEMessage {
   data: string | number | boolean | object | null | undefined;
@@ -19,6 +20,20 @@ export interface SSEInit extends ResponseInit {
 }
 
 const OCTET_STREAM = "application/octet-stream";
+
+/** Stamps the typed-reply metadata clients read, without changing the body. */
+function stampFormat<T, TStatus extends number, TFormat extends ResponseFormat>(
+  response: Response,
+  data: T,
+  status: TStatus,
+  format: TFormat,
+): TypedResponse<T, TStatus, TFormat> {
+  const typed = response as TypedResponse<T, TStatus, TFormat>;
+  (typed as any)._data = data;
+  (typed as any)._status = status;
+  (typed as any)._format = format;
+  return typed;
+}
 
 const SSE_HEADERS = {
   "content-type": "text/event-stream; charset=utf-8",
@@ -47,33 +62,71 @@ export function formatSSE(msg: SSEMessage | string): string {
   );
 }
 
+/** Status a helper reports: the caller's `init.status` when given, else 200. */
+export type StreamStatus<TInit extends ResponseInit | undefined> = TInit extends {
+  status: infer S extends number;
+}
+  ? S
+  : 200;
+
 /**
  * Wraps a ReadableStream into a streaming Web Response.
  */
-export function pipe(stream: ReadableStream, init?: ResponseInit): Response {
-  return new Response(stream, init);
+export function pipe<const TInit extends ResponseInit = ResponseInit>(
+  stream: ReadableStream,
+  init?: TInit,
+): TypedResponse<ReadableStream, StreamStatus<TInit>, "stream"> {
+  const status = init?.status ?? 200;
+  const response = new Response(stream, init);
+  return stampFormat(response, stream, status, "stream") as TypedResponse<
+    ReadableStream,
+    StreamStatus<TInit>,
+    "stream"
+  >;
 }
 
-function binaryResponse(data: BodyInit, contentType: string, init?: ResponseInit): Response {
-  return new Response(data, {
+function binaryResponse<T, TFormat extends ResponseFormat>(
+  body: BodyInit,
+  payload: T,
+  contentType: string,
+  init: ResponseInit | undefined,
+  format: TFormat,
+) {
+  const status = init?.status ?? 200;
+  const response = new Response(body, {
     ...init,
-    status: init?.status ?? 200,
+    status,
     headers: withDefaultHeaders(init?.headers, { "content-type": contentType }),
   });
+  return stampFormat(response, payload, status, format);
 }
 
 /**
  * Wraps an ArrayBuffer or Uint8Array into a binary Web Response defaulting to application/octet-stream.
  */
-export function buffer(data: ArrayBuffer | Uint8Array, init?: ResponseInit): Response {
-  return binaryResponse(data as BodyInit, OCTET_STREAM, init);
+export function buffer<const TInit extends ResponseInit = ResponseInit>(
+  data: ArrayBuffer | Uint8Array,
+  init?: TInit,
+): TypedResponse<ArrayBuffer | Uint8Array, StreamStatus<TInit>, "binary"> {
+  return binaryResponse(data as BodyInit, data, OCTET_STREAM, init, "binary") as TypedResponse<
+    ArrayBuffer | Uint8Array,
+    StreamStatus<TInit>,
+    "binary"
+  >;
 }
 
 /**
  * Wraps a Blob instance into a Web Response with proper content-type.
  */
-export function blob(data: Blob, init?: ResponseInit): Response {
-  return binaryResponse(data, data.type || OCTET_STREAM, init);
+export function blob<const TInit extends ResponseInit = ResponseInit>(
+  data: Blob,
+  init?: TInit,
+): TypedResponse<Blob, StreamStatus<TInit>, "binary"> {
+  return binaryResponse(data, data, data.type || OCTET_STREAM, init, "binary") as TypedResponse<
+    Blob,
+    StreamStatus<TInit>,
+    "binary"
+  >;
 }
 
 const isThenable = (value: unknown): value is PromiseLike<unknown> =>
@@ -85,7 +138,7 @@ const isThenable = (value: unknown): value is PromiseLike<unknown> =>
 export function sse(
   callback: (stream: SSEController) => void | Promise<void>,
   init?: SSEInit,
-): Response {
+): TypedResponse<ReadableStream<Uint8Array>, number, "stream"> {
   const encoder = new TextEncoder();
   const signal = init?.signal;
   const abortListeners = new Set<() => void>();
@@ -170,9 +223,12 @@ export function sse(
     cancel: abort,
   });
 
-  return new Response(readable, {
+  const status = init?.status ?? 200;
+  const response = new Response(readable, {
     ...init,
-    status: init?.status ?? 200,
+    status,
     headers: withDefaultHeaders(init?.headers, SSE_HEADERS),
   });
+
+  return stampFormat(response, readable, status, "stream");
 }
