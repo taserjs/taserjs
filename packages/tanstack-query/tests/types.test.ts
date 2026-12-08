@@ -1,7 +1,7 @@
-import { createClient, type InferRequestType } from "@taserjs/client";
+import { createClient, type ClientResponse, type InferRequestType } from "@taserjs/client";
 import { describe, expectTypeOf, it } from "vitest";
 
-import { createQueryUtils, type TaserQueryOptions } from "../src/index.js";
+import { createQueryUtils, type AdapterOutput, type TaserQueryOptions } from "../src/index.js";
 import type { AppManifest } from "./fixture/routes.gen.js";
 
 const api = createClient<AppManifest>({ baseUrl: "http://api.test" });
@@ -40,6 +40,26 @@ describe("queryOptions payloads", () => {
 
     expectTypeOf<Payload>().toEqualTypeOf<{ users: { id: number; name: string }[] }>();
     expectTypeOf(options).toMatchTypeOf<TaserQueryOptions<Payload>>();
+  });
+
+  it("stays available on a non-JSON route", () => {
+    // The client method resolves `ClientResponse<string, "text">`, which must still satisfy the
+    // adapter's method constraint.
+    const options = $.text.$get.queryOptions({ query: { page: "1" } });
+    type Payload = Awaited<ReturnType<typeof options.queryFn>>;
+
+    expectTypeOf<Payload>().toEqualTypeOf<string>();
+    expectTypeOf($.text.$get.queryKey).toBeCallableWith({ query: { page: "1" } });
+  });
+
+  it("derives decoded payload types for binary and empty routes", () => {
+    type BufferMethod = () => Promise<ClientResponse<ArrayBuffer | Uint8Array, "binary">>;
+    type EmptyMethod = () => Promise<ClientResponse<null, "json">>;
+    type RedirectMethod = () => Promise<ClientResponse<null, "redirect">>;
+
+    expectTypeOf<AdapterOutput<BufferMethod>>().toEqualTypeOf<Blob>();
+    expectTypeOf<AdapterOutput<EmptyMethod>>().toEqualTypeOf<null | undefined>();
+    expectTypeOf<AdapterOutput<RedirectMethod>>().toEqualTypeOf<undefined>();
   });
 
   it("carries payloads through dynamic segments", () => {

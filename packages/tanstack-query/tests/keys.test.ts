@@ -1,8 +1,13 @@
+import { partialMatchKey } from "@tanstack/query-core";
 import { createClient } from "@taserjs/client";
 import { describe, expect, it, vi } from "vitest";
 
 import { createQueryUtils } from "../src/index.js";
 import type { AppManifest } from "./fixture/routes.gen.js";
+
+/** TanStack matches keys by prefix, so assert with the function it actually uses. */
+const partialMatch = (full: readonly unknown[], prefix: readonly unknown[]): boolean =>
+  partialMatchKey(full as never[], prefix as never[]);
 
 function makeClient() {
   const fetchImpl = vi.fn(
@@ -51,10 +56,30 @@ describe("key()", () => {
     expect(full.slice(0, leafPrefix.length)).toEqual(leafPrefix);
   });
 
+  it("keeps a dynamic segment's position so the branch key prefixes its query key", () => {
+    const $ = createQueryUtils({ client: makeClient() });
+
+    const prefix = $.users._id.$get.key();
+    const full = $.users._id.$get.queryKey({ param: { id: "u1" } });
+
+    expect(prefix).toEqual(["users", ["id"]]);
+    expect(partialMatch(full, prefix)).toBe(true);
+    // The segment stays in place rather than being dropped and appended.
+    expect(full).toEqual(["users", ["id", "u1"], "$get"]);
+  });
+
+  it("leaves static branch prefixes unchanged", () => {
+    const $ = createQueryUtils({ client: makeClient(), keyPrefix: ["taser"] });
+
+    expect($.users.key()).toEqual(["taser", "users"]);
+    expect($.key()).toEqual(["taser"]);
+  });
+
   it("ignores the options bag (oRPC accepts one for symmetry)", () => {
     const $ = createQueryUtils({ client: makeClient() });
 
     expect($.users.key({ type: "query" })).toEqual(["users"]);
+    expect($.users.key({ type: "mutation" })).toEqual(["users"]);
   });
 });
 
@@ -86,5 +111,28 @@ describe("mutationKey()", () => {
 
     expect(prefix).toEqual(["taser", "users"]);
     expect(full.slice(0, prefix.length)).toEqual(prefix);
+  });
+
+  it("normalizes dynamic segments so branch key() prefixes dynamic mutationKey()", () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ ok: true }), {
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const dynamicManifest = {
+      routes: { "/users/:id": { DELETE: {} } },
+    } as const;
+    const $ = createQueryUtils<typeof dynamicManifest>({
+      baseUrl: "http://api.test",
+      fetch: fetchImpl as unknown as typeof fetch,
+    });
+
+    const prefix = $.users._id.key();
+    const key = $.users._id.$delete.mutationKey();
+
+    expect(key).toEqual(["users", ["id"], "$delete"]);
+    expect(partialMatch(key, prefix)).toBe(true);
+    expect($.users[":id"].$delete.mutationKey()).toEqual(key);
   });
 });

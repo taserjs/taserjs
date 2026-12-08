@@ -1,3 +1,4 @@
+import { isResponseFormat, RESPONSE_FORMAT_HEADER } from "./constants.js";
 import type { ClientResponseFormat, SuccessStatusCode } from "./types.js";
 
 /**
@@ -28,12 +29,33 @@ export type SafeResult<TData, TError = unknown> = SafeSuccess<TData> | SafeFailu
 /** The client method's resolved response type. */
 type ResponseOf<T> = T extends Promise<infer R> ? R : T;
 
-/** Reads the phantom `_data` carrier. */
+/**
+ * What `decodeSuccess` actually produces for a format. Binary routes always resolve a `Blob`
+ * (even a `buffer()` route whose payload is an `ArrayBuffer`).
+ */
+type DecodedData<TData, TFormat> = TFormat extends "binary"
+  ? Blob
+  : TFormat extends "text" | "html"
+    ? string
+    : TFormat extends "stream"
+      ? ReadableStream<Uint8Array> | null
+      : TFormat extends "redirect"
+        ? undefined
+        : DecodedJsonData<TData>;
+
+/**
+ * An empty success (`noContent()`, a `204`, or a bodyless response) resolves `undefined`, so a
+ * `null` payload — the only way the helpers spell "no body" — also admits `undefined`.
+ * Non-empty JSON payloads keep their inferred type.
+ */
+type DecodedJsonData<TData> = [null] extends [TData] ? TData | undefined : TData;
+
+/** Reads the phantom `_data` / `_format` carriers and maps them to the decoded shape. */
 export type SafeData<T> =
-  ResponseOf<T> extends { readonly _data?: infer Data }
+  ResponseOf<T> extends { readonly _data?: infer Data; readonly _format?: infer Format }
     ? [Data] extends [never]
       ? unknown
-      : Data
+      : DecodedData<Data, Format>
     : unknown;
 
 async function readErrorBody(response: Response): Promise<unknown> {
@@ -55,18 +77,34 @@ async function decodeSuccess(response: Response, format: ClientResponseFormat): 
     case "binary":
       return response.blob();
     case "stream":
+      // Never await the body: a `pipe()` route streams lazily to the caller.
       return response.body;
     case "redirect":
       return undefined;
-    default:
-      // 204 and empty bodies are valid JSON-less successes.
+    default: {
+      // 204 has no body to parse.
       if (response.status === 204) return undefined;
-      return response.json().catch(() => undefined);
+
+      // Only a parse failure yields `undefined`; a failed body read rejects so callers see it.
+      const text = await response.text();
+      if (text === "") return undefined;
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        return undefined;
+      }
+    }
   }
 }
 
-/** `_format` is lost over the wire, so `Content-Type` is the primary signal. */
+/**
+ * `_format` is lost over the wire, so the transport header the reply helpers stamp is the primary
+ * signal; `Content-Type` is the fallback for responses built without them.
+ */
 function readFormat(response: Response): ClientResponseFormat {
+  const transported = response.headers.get(RESPONSE_FORMAT_HEADER);
+  if (isResponseFormat(transported)) return transported;
+
   const stamped = (response as { _format?: ClientResponseFormat })._format;
   if (stamped) return stamped;
 

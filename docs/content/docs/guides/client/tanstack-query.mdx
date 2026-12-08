@@ -126,24 +126,26 @@ create.mutate({ title: "Q4 Metrics" });
 Keys are deterministic, so they are safe for hydration and `setQueryData`. The shape is:
 
 ```
-[keyPrefix..., ...urlSegments, [paramName, value]..., { query }?, { body }?]
+[keyPrefix..., ...urlSegments, "$verb", [extraParamName, value]..., { query }?, { body }?]
 ```
+
+Dynamic segments stay **in place** as `[paramName]` / `[paramName, value]` pairs, so `/users/:id/posts` can never collide with `/users/posts`.
 
 A few examples:
 
-| Call                                              | Key                                 |
-| :------------------------------------------------ | :---------------------------------- |
-| `api.users.$get.queryKey()`                       | `["users"]`                         |
-| `api.users._id.$get.queryKey({ param: { id } })`  | `["users", ["id", "…"]]`            |
-| `api.users.$get.queryKey({ query: { page: 1 } })` | `["users", { query: { page: 1 } }]` |
-| `api.admin.reports.$post.mutationKey` (default)   | `["admin", "reports", "$post"]`     |
+| Call                                              | Key                                         |
+| :------------------------------------------------ | :------------------------------------------ |
+| `api.users.$get.queryKey()`                       | `["users", "$get"]`                         |
+| `api.users._id.$get.queryKey({ param: { id } })`  | `["users", ["id", "…"], "$get"]`            |
+| `api.users.$get.queryKey({ query: { page: 1 } })` | `["users", "$get", { query: { page: 1 } }]` |
+| `api.admin.reports.$post.mutationKey` (default)   | `["admin", "reports", "$post"]`             |
 
-Two properties matter for correctness:
+Four properties matter for correctness:
 
 - **Object key order is normalised**, so `{ page: 1, sort: "name" }` and `{ sort: "name", page: 1 }` produce the same key.
-- **Empty facets are dropped**, so `queryKey({ query: {} })` equals `queryKey()`.
-
-Dynamic segments are removed from the path and their bound values appended in sorted order, which keeps `users._id` distinct per `id` without embedding the parameter name in the path.
+- **Empty query facets are dropped**, so `queryKey({ query: {} })` equals `queryKey()`.
+- **The verb is part of the key**, so `$get` and `$query` on the same path — two distinct endpoints — never share a cache entry.
+- **Bodies are kept whole**, so `{}`, `[]`, and array positions survive: `[[], 1]` and `[1]` are different keys. An absent body is distinct from `false`, `0`, `null`, and `""`.
 
 ### Namespacing
 
@@ -157,7 +159,7 @@ Add per-call scope segments, such as a tenant or workspace id, as the second arg
 
 ```ts
 api.users.$get.queryKey({}, { scope: [tenantId] });
-// ["taser", "users", tenantId]
+// ["taser", "users", "$get", tenantId]
 ```
 
 ### Partial Keys (`key()`)
@@ -169,7 +171,10 @@ api.key(); // []                  — everything
 api.admin.key(); // ["admin"]           — everything under /admin
 api.admin.reports.key(); // ["admin", "reports"]
 api.users.$get.key(); // ["users"]           — same as the leaf's queryKey prefix
+api.users._id.$get.key(); // ["users", ["id"]]  — prefixes every bound id
 ```
+
+A dynamic leaf keeps its segment slot, so `["users", ["id"]]` prefixes `["users", ["id", "u1"], "$get"]` — invalidating it clears every bound `id` under `/users/:id`.
 
 Pass it straight to invalidation instead of hand-writing array literals:
 
@@ -181,7 +186,7 @@ await queryClient.invalidateQueries({ queryKey: api.admin.key() });
 await queryClient.invalidateQueries({ queryKey: api.users.$get.key() });
 ```
 
-`key()` accepts an optional `{ type }` bag for signature parity with oRPC; the value does not change the key.
+`key()` accepts an optional `{ type }` bag for signature parity with oRPC. It is intentionally ignored: the key is the same either way, so a query key and a mutation key under one path share a single prefix.
 
 ### Mutation Keys (`mutationKey()`)
 
@@ -200,7 +205,7 @@ Both `key()` and `mutationKey()` honour `keyPrefix`, so they stay consistent wit
 
 ## 6. Errors
 
-The typed client resolves a `Response` for every status and never throws. TanStack, by contrast, treats a resolved value as success — so the adapter converts a non-2xx response into a rejection:
+The typed client never rejects on an HTTP **status**: a `4xx` or `5xx` resolves a `Response` like any other. TanStack, by contrast, treats a resolved value as success — so the adapter converts a non-2xx response into a rejection:
 
 ```ts
 import { TaserQueryError } from "@taserjs/tanstack-query";
@@ -216,6 +221,8 @@ useQuery({
 ```
 
 `TaserQueryError` exposes the raw `response` and the parsed `body` (the `{ errors: [...] }` envelope from a `422`, for example).
+
+A **transport** failure is different: an offline network error, a DNS failure, or an aborted request rejects the returned promise before any `Response` exists, so no `TaserQueryError` is produced. TanStack surfaces those rejections to `onError` unchanged — handle them with `try/catch` (or the retry `error`) when you need to distinguish "server said no" from "never reached the server".
 
 <Callout type="warn" title="Response validation is not a production guarantee">
   `.returns()` contracts are enforced by `tsc` everywhere, but the runtime check is hard-disabled
@@ -243,6 +250,30 @@ Pass the client's `fetch` override when prefetching in-process, for example in a
 api.users.$get.queryOptions(
   { query: { page: "1" } },
   { request: { fetch: (input, init) => app.fetch(new Request(input, init)) } },
+);
+```
+
+`input` is the URL the client built, and `new Request(...)` needs an **absolute** URL — a relative one such as `"/api/users"` throws a `TypeError`. So the override works with an absolute `baseUrl`:
+
+```ts title="src/lib/api.ts"
+export const api = createQueryUtils<AppManifest>({ baseUrl: "http://localhost:3000/api" });
+```
+
+If you keep a relative `baseUrl` (the usual choice behind a proxy or in the browser), resolve it before constructing the `Request`:
+
+```ts
+api.users.$get.queryOptions(
+  { query: { page: "1" } },
+  {
+    request: {
+      fetch: (input, init) =>
+        app.fetch(
+          input instanceof Request
+            ? input
+            : new Request(new URL(input, "http://localhost:3000"), init),
+        ),
+    },
+  },
 );
 ```
 

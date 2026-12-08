@@ -3,11 +3,14 @@ import type {
   Client,
   ClientRequestOptions,
   ClientResponse,
+  ClientResponseFormat,
   CreateClientOptions,
   InferRequestType,
+  SafeData,
 } from "@taserjs/client";
 
 import {
+  buildBranchKey,
   buildQueryKey,
   createMutationFn,
   createQueryFn,
@@ -20,15 +23,16 @@ export type QueryMethodKey = "$get" | "$query";
 
 export type MutationMethodKey = "$post" | "$put" | "$patch" | "$delete";
 
-type AnyMethod = (...args: any[]) => Promise<ClientResponse<any>>;
+type AnyMethod = (...args: any[]) => Promise<ClientResponse<any, ClientResponseFormat>>;
 
 /** The `{ param, query, body, headers }` object a client method accepts. */
-export type AdapterInput<F> = F extends (...args: any[]) => Promise<ClientResponse<any>>
+export type AdapterInput<F> = F extends (...args: any[]) => Promise<ClientResponse<any, any>>
   ? InferRequestType<F>
   : never;
 
-export type AdapterOutput<F> = F extends (...args: any[]) => Promise<ClientResponse<infer O>>
-  ? O
+/** The decoded payload type `queryFn` / `mutationFn` resolves to via `safe()`. */
+export type AdapterOutput<F> = F extends (...args: any[]) => Promise<ClientResponse<any, any>>
+  ? SafeData<ReturnType<F>>
   : never;
 
 type InputIsOptional<F> = undefined extends AdapterInput<F> ? true : false;
@@ -68,10 +72,13 @@ export type MutationLeaf<F> = {
   mutationKey: (options?: Pick<MutationCallOptions, "mutationKey">) => readonly unknown[];
 };
 
-/** Options for `key()`, mirroring the subset oRPC supports. */
+/**
+ * Options for `key()`, mirroring the subset oRPC supports. Both properties are accepted for
+ * signature parity and intentionally ignored so queries and mutations under a path share one
+ * prefix.
+ */
 export type KeyOptions<TInput = unknown> = {
   input?: TInput;
-  /** Restrict the key to one operation kind; omitted means "any". */
   type?: "query" | "mutation";
 };
 
@@ -145,7 +152,11 @@ function decorateLeaf(
 
   const queryKey = (...args: unknown[]): readonly unknown[] => {
     const [input, callOptions] = args as [ClientInput | undefined, QueryCallOptions | undefined];
-    return [...keyPrefix, ...buildQueryKey(segments, input), ...(callOptions?.scope ?? [])];
+    return [
+      ...keyPrefix,
+      ...buildQueryKey(segments, input, methodKey),
+      ...(callOptions?.scope ?? []),
+    ];
   };
 
   const queryOptions = (...args: unknown[]) => {
@@ -162,7 +173,7 @@ function decorateLeaf(
 
   const mutationKey = (...args: unknown[]) => {
     const [callOptions] = args as [MutationCallOptions<unknown> | undefined];
-    return callOptions?.mutationKey ?? [...keyPrefix, ...path];
+    return callOptions?.mutationKey ?? [...keyPrefix, ...buildBranchKey(segments), methodKey];
   };
 
   const mutationOptions = (...args: unknown[]) => {
@@ -196,11 +207,11 @@ function decorateLeaf(
 }
 
 /**
- * A partial-match key: the path itself. `$.admin.key()` matches every cached
- * entry beneath `/admin`, because `["admin"]` is a prefix of each full key.
+ * A partial-match key: the path itself, in the same positional shape `buildQueryKey` produces, so
+ * `$.users._id.$get.key()` yields `["users", ["id"]]` — a prefix of `["users", ["id", value], …]`.
  */
 function createBranchKey(keyPrefix: readonly unknown[], path: readonly string[]) {
-  return (_options?: KeyOptions): readonly unknown[] => [...keyPrefix, ...path];
+  return (_options?: KeyOptions): readonly unknown[] => [...keyPrefix, ...buildBranchKey(path)];
 }
 
 /**

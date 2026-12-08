@@ -55,7 +55,7 @@ export type ClientResponse<TJson = unknown, TFormat extends ClientResponseFormat
 > & {
   readonly _data?: TJson;
   readonly _format?: TFormat;
-  json(): TFormat extends "json" ? Promise<TJson> : never;
+  json: TFormat extends "json" ? () => Promise<TJson> : never;
   text(): TFormat extends "text" | "html" ? Promise<TJson & string> : Promise<string>;
 };
 
@@ -91,18 +91,29 @@ type ExtractSingleHandlerData<T> = T extends {
             : D
         : unknown;
 
-/** A `.returns()` contract is JSON; otherwise the format comes from the reply helper. */
-type ExtractSingleHandlerFormat<T> = T extends { readonly _format?: infer F }
-  ? F extends ClientResponseFormat
-    ? F
-    : "json"
-  : "json";
+/** A `.returns()` contract is JSON; otherwise the format comes from the 2xx reply helper. */
+type ExtractSingleHandlerFormat<T> = T extends {
+  readonly _format?: infer F;
+  readonly _status?: infer S;
+}
+  ? S extends SuccessStatusCode
+    ? F extends ClientResponseFormat
+      ? F
+      : "json"
+    : never
+  : T extends { readonly _format?: infer F }
+    ? F extends ClientResponseFormat
+      ? F
+      : "json"
+    : "json";
 
 type ExtractHandlerFormat<TReturn> =
   Awaited<TReturn> extends infer T
     ? [T] extends [never]
       ? "json"
-      : ExtractSingleHandlerFormat<T>
+      : [ExtractSingleHandlerFormat<T>] extends [never]
+        ? "json"
+        : ExtractSingleHandlerFormat<T>
     : "json";
 
 type ExtractHandlerData<TReturn> =
@@ -327,16 +338,24 @@ export type Client<TApp = never> = [TApp] extends [never]
         : Record<string, any>
     : Record<string, any>;
 
+/**
+ * Format-agnostic method shape. `ClientResponse` defaults to `"json"`, so a `text()` or `blob()`
+ * route would fail these checks unless the format slot is widened.
+ */
+type AnyClientResponse = ClientResponse<any, ClientResponseFormat>;
+
 export type InferRequestType<T> = T extends (
   args: infer R,
   options?: ClientRequestOptions,
-) => Promise<ClientResponse<any>>
+) => Promise<AnyClientResponse>
   ? R
-  : T extends (args?: infer R, options?: ClientRequestOptions) => Promise<ClientResponse<any>>
+  : T extends (args?: infer R, options?: ClientRequestOptions) => Promise<AnyClientResponse>
     ? R
     : never;
 
-export type InferResponseType<T> = T extends (...args: any[]) => Promise<ClientResponse<infer O>>
+export type InferResponseType<T> = T extends (
+  ...args: any[]
+) => Promise<ClientResponse<infer O, any>>
   ? O
   : T extends (...args: any[]) => Promise<Response>
     ? unknown
@@ -345,6 +364,6 @@ export type InferResponseType<T> = T extends (...args: any[]) => Promise<ClientR
 /** The wire format a client method resolves to — `"json"` for ordinary routes. */
 export type InferResponseFormat<T> = T extends (
   ...args: any[]
-) => Promise<ClientResponse<any, infer F>>
+) => Promise<ClientResponse<any, infer F extends ClientResponseFormat>>
   ? F
   : never;

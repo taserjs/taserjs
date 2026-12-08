@@ -12,7 +12,7 @@ export interface TypedResponse<
   readonly _data?: T;
   readonly _status?: TStatus;
   readonly _format?: TFormat;
-  json(): TFormat extends "json" ? Promise<T> : never;
+  json: TFormat extends "json" ? () => Promise<T> : never;
   text(): TFormat extends "text" | "html" ? Promise<T & string> : Promise<string>;
 }
 
@@ -25,11 +25,44 @@ export type ExtractStatus<
  * `unknown extends T` detects `any` from a cast: `[any] extends [string]` is
  * true, which would otherwise misreport text.
  */
-export type FormatOf<T> = unknown extends T ? "json" : [T] extends [string] ? "text" : "json";
+export type FormatOf<T> = unknown extends T
+  ? "json"
+  : [T] extends [string]
+    ? "text"
+    : [T] extends [Blob | ArrayBuffer | ArrayBufferView]
+      ? "binary"
+      : [T] extends [ReadableStream]
+        ? "stream"
+        : "json";
+
+/**
+ * Scalars whose `Response` body would otherwise be coerced to `text/plain`. `FormatOf<T>` classes
+ * them as JSON, so they must go through `JSON.stringify` to keep the payload and format in sync.
+ */
+function isJsonScalar(value: unknown): value is number | boolean {
+  return typeof value === "number" || typeof value === "boolean";
+}
+
+function inferRuntimeFormat(data: unknown, serializedAsJson: boolean): ResponseFormat {
+  if (data === undefined || data === null || serializedAsJson) return "json";
+  if (typeof data === "string") return "text";
+  if (data instanceof Blob || data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+    return "binary";
+  }
+  if (data instanceof ReadableStream) return "stream";
+  return "text";
+}
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const TEXT_HEADERS = { "content-type": "text/plain; charset=utf-8" };
 const HTML_HEADERS = { "content-type": "text/html; charset=utf-8" };
+
+/**
+ * Carries `_format` across the HTTP boundary. The expando is lost once a response is serialized,
+ * and `Content-Type` cannot distinguish a JSON-typed `Blob` from a JSON body or a content-type-less
+ * stream from JSON. Mirrored in `@taserjs/client` as `RESPONSE_FORMAT_HEADER`.
+ */
+export const RESPONSE_FORMAT_HEADER = "x-taser-format";
 
 /** Where every reply helper funnels so `_data`, `_status`, `_format` reach clients. */
 function typedResponse<T, TStatus extends number, TFormat extends ResponseFormat>(
@@ -47,6 +80,10 @@ function typedResponse<T, TStatus extends number, TFormat extends ResponseFormat
     ...(headers !== undefined ? { headers } : {}),
   }) as TypedResponse<T, TStatus, TFormat>;
 
+  // `Content-Type` alone cannot express every format (a JSON-typed `Blob`, a `pipe()` stream with no
+  // content type), so the format travels as a header the typed client reads back.
+  response.headers.set(RESPONSE_FORMAT_HEADER, format);
+
   (response as any)._data = data;
   (response as any)._status = status;
   (response as any)._format = format;
@@ -54,7 +91,7 @@ function typedResponse<T, TStatus extends number, TFormat extends ResponseFormat
   return response;
 }
 
-/** Auto-detects JSON for plain objects/arrays, otherwise passes the body through. */
+/** Auto-detects JSON for plain objects/arrays and JSON scalars, otherwise passes the body through. */
 function createReply<TStatus extends number>(defaultStatus: TStatus) {
   return function <T = unknown, const TInit extends ResponseInit = ResponseInit>(
     data?: T,
@@ -63,16 +100,20 @@ function createReply<TStatus extends number>(defaultStatus: TStatus) {
     let body: BodyInit | null;
     let headers: HeadersInit | undefined;
 
+    // `FormatOf<T>` classifies numbers and booleans as JSON, so they must be serialized as JSON to
+    // keep the decoded payload and the stamped `_format` in agreement.
+    const serializedAsJson = isPlainObjectOrArray(data) || isJsonScalar(data);
+
     if (data === undefined || data === null) {
       body = null;
-    } else if (isPlainObjectOrArray(data)) {
+    } else if (serializedAsJson) {
       body = JSON.stringify(data);
       headers = withDefaultHeaders(init?.headers, JSON_HEADERS);
     } else {
       body = data as BodyInit;
     }
 
-    const format: FormatOf<T> = (isPlainObjectOrArray(data) ? "json" : "text") as FormatOf<T>;
+    const format = inferRuntimeFormat(data, serializedAsJson) as FormatOf<T>;
 
     return typedResponse<T, ExtractStatus<TStatus, TInit>, FormatOf<T>>(
       body,

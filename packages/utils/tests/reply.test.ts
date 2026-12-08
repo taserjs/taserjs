@@ -15,6 +15,7 @@ import {
   ok,
   payloadTooLarge,
   redirect,
+  RESPONSE_FORMAT_HEADER,
   text,
   tooManyRequests,
   unauthorized,
@@ -75,6 +76,34 @@ describe("@taserjs/utils reply helpers", () => {
 
     const resBinary = ok(new Uint8Array([1, 2, 3]));
     expect(resBinary.headers.get("content-type")).toBeNull();
+  });
+
+  it("serializes JSON-classified scalars as JSON so they match the stamped format", async () => {
+    // `FormatOf<number | boolean>` is "json", so the body must be JSON, not a coerced text body.
+    const scalarValues = [42, 0, true, false];
+    const responses = scalarValues.map((value) => ok(value));
+
+    for (const res of responses) {
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(res._format).toBe("json");
+    }
+
+    const bodies = await Promise.all(responses.map((res) => res.json()));
+    expect(bodies).toEqual(scalarValues);
+  });
+
+  it("stamps the format on a header so it survives serialization", async () => {
+    expect(ok({ a: 1 }).headers.get(RESPONSE_FORMAT_HEADER)).toBe("json");
+    expect(ok().headers.get(RESPONSE_FORMAT_HEADER)).toBe("json");
+    expect(ok(null).headers.get(RESPONSE_FORMAT_HEADER)).toBe("json");
+    expect(ok("text").headers.get(RESPONSE_FORMAT_HEADER)).toBe("text");
+    expect(ok(new Uint8Array([1, 2])).headers.get(RESPONSE_FORMAT_HEADER)).toBe("binary");
+    expect(ok(new Blob(["x"])).headers.get(RESPONSE_FORMAT_HEADER)).toBe("binary");
+    expect(ok(new ReadableStream()).headers.get(RESPONSE_FORMAT_HEADER)).toBe("stream");
+    expect(text("plain").headers.get(RESPONSE_FORMAT_HEADER)).toBe("text");
+    expect(html("<p>x</p>").headers.get(RESPONSE_FORMAT_HEADER)).toBe("html");
+    expect(noContent().headers.get(RESPONSE_FORMAT_HEADER)).toBe("json");
+    expect(redirect("/to").headers.get(RESPONSE_FORMAT_HEADER)).toBe("redirect");
   });
 
   it("creates created response defaulting to 201 with headers and auto-detection", async () => {

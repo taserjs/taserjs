@@ -9,6 +9,7 @@
 import routeUserList from "./routes/users.get.js";
 import routeUserCreate from "./routes/users.post.js";
 import routeUserById from "./routes/users/$id.get.js";
+import routeText from "./routes/text.get.js";
 
 export type LayoutTree = {};
 
@@ -24,19 +25,23 @@ export const routeManifest = {
     "/users/:id": {
       GET: { layouts: [], route: routeUserById },
     },
+    "/text": {
+      GET: { layouts: [], route: routeText },
+    },
   },
 } as const;
 
 export type RouteManifest = typeof routeManifest;
 export type AppManifest = RouteManifest;
 
-export type RoutePath = "/users" | "/users/:id";
+export type RoutePath = "/users" | "/users/:id" | "/text";
 
 export type LayoutHierarchy = {};
 
 export type RouteByPathMethod = {
   "/users": { GET: { layouts: readonly [] }; POST: { layouts: readonly [] } };
   "/users/:id": { GET: { layouts: readonly [] } };
+  "/text": { GET: { layouts: readonly [] } };
 };
 
 declare module "@taserjs/router" {

@@ -12,6 +12,7 @@ const manifest = {
     "/users": { GET: {}, POST: {} },
     "/users/:id": { GET: {} },
     "/files/*": { GET: {} },
+    "/search": { GET: {}, QUERY: {} },
   },
 } as const;
 
@@ -41,16 +42,45 @@ describe("buildQueryKey", () => {
     expect(buildQueryKey(["users"])).toEqual(["users"]);
   });
 
-  it("drops dynamic segments and appends bound params in sorted order", () => {
+  it("keys the verb so GET and QUERY on one path stay distinct", () => {
+    const input = { query: { page: 1 } };
+    expect(buildQueryKey(["search"], input, "$get")).not.toEqual(
+      buildQueryKey(["search"], input, "$query"),
+    );
+  });
+
+  it("keeps dynamic segments in place instead of appending them at the end", () => {
+    // `/users/:id/posts` and `/users/posts` must never collide.
+    expect(buildQueryKey(["users", "_id", "posts"])).toEqual(["users", ["id"], "posts"]);
+    expect(buildQueryKey(["users", "_id", "posts"], { param: { id: "u1" } })).toEqual([
+      "users",
+      ["id", "u1"],
+      "posts",
+    ]);
+  });
+
+  it("keeps dynamic segments in place and appends extra params in sorted order", () => {
     const key = buildQueryKey(["users", "_id"], { param: { zeta: 1, id: "u1" } });
     expect(key).toEqual(["users", ["id", "u1"], ["zeta", 1]]);
   });
 
-  it("drops the splat segment and keys on its value", () => {
+  it("keeps the splat segment in place with its bound value", () => {
     expect(buildQueryKey(["files", "_splat"], { param: { _splat: "a/b.txt" } })).toEqual([
       "files",
       ["_splat", "a/b.txt"],
     ]);
+    expect(buildQueryKey(["files", "*"], { param: { "*": "a/b.txt" } })).toEqual([
+      "files",
+      ["_splat", "a/b.txt"],
+    ]);
+  });
+
+  it("normalizes direct path indexing and client segment aliases to the same key", () => {
+    expect(buildQueryKey(["/users/:id"], { param: { id: "u1" } })).toEqual(
+      buildQueryKey(["users", "_id"], { param: { id: "u1" } }),
+    );
+    expect(buildQueryKey(["user_profiles"])).toEqual(buildQueryKey(["user-profiles"]));
+    expect(buildQueryKey(["$well_known", "jwks"])).toEqual(buildQueryKey([".well-known", "jwks"]));
   });
 
   it("is stable regardless of object key order", () => {
@@ -71,6 +101,31 @@ describe("buildQueryKey", () => {
       { body: { name: "Ann" } },
     ]);
   });
+
+  it("keeps an absent body distinct from every defined body value", () => {
+    const absent = buildQueryKey(["search"]);
+    for (const body of [false, 0, null, "", {}, []]) {
+      expect(buildQueryKey(["search"], { body })).not.toEqual(absent);
+    }
+  });
+
+  it("keeps distinct JSON bodies distinct", () => {
+    // Empty containers and array positions must survive normalization: `{}`, `[]`, `[[], 1]`, and
+    // `[1]` are four different bodies the server would receive.
+    expect(buildQueryKey(["search"], { body: [[], 1] })).not.toEqual(
+      buildQueryKey(["search"], { body: [1] }),
+    );
+    expect(buildQueryKey(["search"], { body: {} })).not.toEqual(
+      buildQueryKey(["search"], { body: [] }),
+    );
+  });
+
+  it("preserves the object-body key representation", () => {
+    expect(buildQueryKey(["search"], { body: { b: 1, a: 2 } })).toEqual([
+      "search",
+      { body: { a: 2, b: 1 } },
+    ]);
+  });
 });
 
 describe("createQueryUtils", () => {
@@ -80,6 +135,7 @@ describe("createQueryUtils", () => {
 
     expect($.users.$get.queryKey({ query: { page: 1 } })).toEqual([
       "users",
+      "$get",
       { query: { page: 1 } },
     ]);
     expect(typeof $.users.$get.queryOptions).toBe("function");
@@ -92,6 +148,34 @@ describe("createQueryUtils", () => {
     const leaf = $.users.$post as unknown as Record<string, unknown>;
     expect(leaf.queryOptions).toBeUndefined();
     expect(typeof leaf.mutationOptions).toBe("function");
+  });
+
+  it("keeps GET and QUERY cache keys distinct on the same path", () => {
+    const { client } = makeClient(() => jsonOk({}));
+    const $ = createQueryUtils({ client });
+    const input = { query: { q: "x" } };
+
+    const get = $.search.$get.queryKey(input);
+    const query = $.search.$query.queryKey(input);
+
+    expect(get).not.toEqual(query);
+    // Both still live under the branch, so invalidation by prefix keeps working.
+    expect(get.slice(0, 1)).toEqual(["search"]);
+    expect(query.slice(0, 1)).toEqual(["search"]);
+  });
+
+  it("distinguishes an absent body from false, 0, null, and an empty object", () => {
+    const { client } = makeClient(() => jsonOk({}));
+    const $ = createQueryUtils({ client });
+
+    const absent = $.search.$query.queryKey();
+    const keys = [false, 0, null, {}].map((body) => $.search.$query.queryKey({ body }));
+
+    for (const key of keys) expect(key).not.toEqual(absent);
+    expect(new Set(keys.map((key) => JSON.stringify(key))).size).toBe(keys.length);
+    expect($.search.$query.queryKey({ body: { q: "x" } })).toContainEqual({
+      body: { q: "x" },
+    });
   });
 
   it("returns the parsed JSON payload from queryFn", async () => {
@@ -155,6 +239,7 @@ describe("createQueryUtils", () => {
     expect($.users.$get.queryKey({}, { scope: ["tenant-1"] })).toEqual([
       "taser",
       "users",
+      "$get",
       "tenant-1",
     ]);
   });
@@ -247,7 +332,7 @@ describe("client factory form", () => {
       keyPrefix: ["taser"],
     });
 
-    expect($.users.$get.queryKey()).toEqual(["taser", "users"]);
+    expect($.users.$get.queryKey()).toEqual(["taser", "users", "$get"]);
     expect($.users.key()).toEqual(["taser", "users"]);
   });
 

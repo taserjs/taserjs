@@ -1,5 +1,8 @@
 ---
-"@taserjs/tanstack-query": minor
+"@taserjs/tanstack-query": patch
+"@taserjs/client": patch
+"@taserjs/router": patch
+"@taserjs/utils": patch
 ---
 
 Add `@taserjs/tanstack-query`, a TanStack Query adapter for Taser.js clients.
@@ -19,7 +22,15 @@ Helpers, all inferred from `AppManifest`:
 - Response decoding follows the route's format, so `text()`, `blob()`, and `sse()` routes resolve with the matching payload rather than failing on `json()`.
 - `mutationKey()`, exposing the key `mutationOptions()` derives, for `useIsMutating`.
 - `key()`, a **partial-match** key at any level — root, branch, or leaf — for `invalidateQueries` / `useIsFetching` without hand-written array literals.
-- Deterministic keys — `[...keyPrefix, ...urlSegments, [paramName, value], { query }, { body }]` — with object key order normalised and empty facets dropped.
-- Non-2xx responses reject with `TaserQueryError`, since the client itself never throws.
+- Deterministic keys — `[...keyPrefix, ...urlSegments, "$verb", [paramName, value], { query }, { body }]` — with object key order normalised, the verb kept as a discriminator, and bodies preserved whole so `{}`, `[]`, and array positions stay distinct.
+- Non-2xx responses reject with `TaserQueryError`, since the client itself never throws on a status; transport failures (offline, abort) still reject the promise and surface unchanged.
 
 `@tanstack/query-core` stays a peer dependency and is never imported at runtime: the returned objects are structural `queryKey` / `queryFn` shapes, so the adapter is framework-agnostic (React, Vue, Solid, Svelte).
+
+Companion changes in this release:
+
+- `ClientResponse.json` is a conditional **property**, so on a `text()` / `blob()` / stream route `res.json` is `never` and the call fails to compile instead of returning `never` from a callable method.
+- Reply helpers stamp `x-taser-format` on the response, so the route's format survives serialization; `safe()` reads it before falling back to `Content-Type`. A JSON-typed `Blob` and a content-type-less `pipe()` stream now decode correctly.
+- `safe()` reads the body as text and only returns `undefined` when **parsing** fails; a failed body read rejects so callers see the transport error.
+- `ok()` / `created()` / `accepted()` / error helpers serialize numbers and booleans as JSON, matching the `json` format they are stamped with.
+- `InferRequestType` / `InferResponseType` accept any response format, so non-JSON routes no longer infer `never`.

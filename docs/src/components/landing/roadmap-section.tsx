@@ -83,7 +83,7 @@ export function RoadmapSection() {
               What is <SectionAccent>next</SectionAccent>
             </>
           }
-          description="Three things are not built yet. Here they are, with what works today in the meantime."
+          description="Two things are not built yet. Here they are, with what works today in the meantime."
         />
 
         <div className="landing-animate-in landing-delay-2 mx-auto grid max-w-5xl grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

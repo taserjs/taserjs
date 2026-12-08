@@ -166,10 +166,12 @@ export type ClientResponse<TJson = unknown, TFormat extends ClientResponseFormat
 > & {
   readonly _data?: TJson;
   readonly _format?: TFormat;
-  json(): TFormat extends "json" ? Promise<TJson> : never;
+  json: TFormat extends "json" ? () => Promise<TJson> : never;
   text(): TFormat extends "text" | "html" ? Promise<TJson & string> : Promise<string>;
 };
 ```
+
+`json` is a conditional _property_, not a method: on a non-JSON route the accessor itself is `never`, so `res.json` is uncallable and `tsc` rejects the call.
 
 `TFormat` follows whatever the handler returned:
 

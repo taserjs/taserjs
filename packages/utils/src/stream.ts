@@ -1,5 +1,5 @@
 import { withDefaultHeaders } from "./headers.js";
-import { type ResponseFormat, type TypedResponse } from "./reply.js";
+import { RESPONSE_FORMAT_HEADER, type ResponseFormat, type TypedResponse } from "./reply.js";
 
 export interface SSEMessage {
   data: string | number | boolean | object | null | undefined;
@@ -29,6 +29,8 @@ function stampFormat<T, TStatus extends number, TFormat extends ResponseFormat>(
   format: TFormat,
 ): TypedResponse<T, TStatus, TFormat> {
   const typed = response as TypedResponse<T, TStatus, TFormat>;
+  // Survives serialization, unlike the `_format` expando the typed client also reads.
+  typed.headers.set(RESPONSE_FORMAT_HEADER, format);
   (typed as any)._data = data;
   (typed as any)._status = status;
   (typed as any)._format = format;

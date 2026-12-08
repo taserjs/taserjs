@@ -1,7 +1,7 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { t } from "@taserjs/router";
-import { json, text } from "@taserjs/router/reply";
-import { blob } from "@taserjs/router/stream";
+import { json, noContent, ok, text } from "@taserjs/router/reply";
+import { blob, buffer, pipe } from "@taserjs/router/stream";
 import { describe, expect, it, vi } from "vitest";
 
 import { createClient } from "../src/index.js";
@@ -30,6 +30,9 @@ const userRoute = t
 const plainRoute = t.get("/plain").handler(async () => json({ ok: true }));
 const textRoute = t.get("/text").handler(async () => text("hello"));
 const fileRoute = t.get("/file").handler(async () => blob(new Blob(["x"])));
+const bufferRoute = t.get("/buffer").handler(async () => buffer(new Uint8Array([1])));
+const noContentRoute = t.get("/empty").handler(async () => noContent());
+const streamRoute = t.get("/stream").handler(async () => pipe(new ReadableStream()));
 
 const manifest = {
   layouts: {},
@@ -38,6 +41,9 @@ const manifest = {
     "/plain": { GET: { layouts: [], route: plainRoute } },
     "/text": { GET: { layouts: [], route: textRoute } },
     "/file": { GET: { layouts: [], route: fileRoute } },
+    "/buffer": { GET: { layouts: [], route: bufferRoute } },
+    "/empty": { GET: { layouts: [], route: noContentRoute } },
+    "/stream": { GET: { layouts: [], route: streamRoute } },
   },
 } as const;
 
@@ -148,6 +154,58 @@ describe("safe() runtime", () => {
     expect(result.isSuccess).toBe(true);
     expect(result.data).toBeUndefined();
   });
+
+  it("returns undefined only when JSON parsing fails, letting body-read errors reject", async () => {
+    const api = makeClient(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error("stream broke"));
+            },
+          }),
+          { headers: { "content-type": "application/json" } },
+        ),
+    );
+
+    await expect(safe(api.plain.$get())).rejects.toThrow("stream broke");
+  });
+
+  it("honours the transported format over the content type", async () => {
+    // A JSON-typed Blob would be decoded as JSON without the format header.
+    const api = makeClient(() => blob(new Blob(['{"a":1}'], { type: "application/json" })));
+    const result = await safe(api.file.$get());
+
+    expect(result.isSuccess).toBe(true);
+    expect(result.data).toBeInstanceOf(Blob);
+  });
+
+  it("resolves a stream route without waiting for the body to finish", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("chunk"));
+        // Left open on purpose: reading it as JSON would never resolve.
+      },
+    });
+    const api = makeClient(() => pipe(stream));
+
+    const result = await safe(api.stream.$get());
+
+    expect(result.isSuccess).toBe(true);
+    expect(result.data).toBe(stream);
+  });
+
+  it("decodes empty ok() and binary ok() responses according to their stamped format", async () => {
+    const emptyApi = makeClient(() => ok());
+    const emptyResult = await safe(emptyApi.plain.$get());
+    expect(emptyResult.isSuccess).toBe(true);
+    expect(emptyResult.data).toBeUndefined();
+
+    const binaryApi = makeClient(() => ok(new Uint8Array([1, 2, 3])));
+    const binaryResult = await safe(binaryApi.file.$get());
+    expect(binaryResult.isSuccess).toBe(true);
+    expect(binaryResult.data).toBeInstanceOf(Blob);
+  });
 });
 
 describe("safe() types", () => {
@@ -182,6 +240,31 @@ describe("safe() types", () => {
     const check = safe(api.file.$get()).then((result) => {
       if (!result.isSuccess) return;
       const value: Blob = result.data;
+      return value;
+    });
+    void check;
+  });
+
+  it("derives a Blob for buffer() routes rather than their ArrayBuffer payload", () => {
+    const api = makeClient(() => new Response("x"));
+
+    const check = safe(api.buffer.$get()).then((result) => {
+      if (!result.isSuccess) return;
+      // The decoder reads these as a Blob, so the type must not claim ArrayBuffer.
+      // @ts-expect-error - `data` is a Blob
+      const bytes: ArrayBuffer = result.data;
+      const value: Blob = result.data;
+      return bytes ?? value;
+    });
+    void check;
+  });
+
+  it("admits undefined for a 204 success", () => {
+    const api = makeClient(() => new Response(null, { status: 204 }));
+
+    const check = safe(api.empty.$get()).then((result) => {
+      if (!result.isSuccess) return;
+      const value: null | undefined = result.data;
       return value;
     });
     void check;
