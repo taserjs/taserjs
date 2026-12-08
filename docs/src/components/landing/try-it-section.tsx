@@ -463,13 +463,16 @@ export function TryItSection() {
             </div>
           </div>
 
-          <div className="relative flex items-center justify-between rounded-xl border border-fd-border bg-fd-muted/40 p-3 font-mono text-xs text-fd-foreground">
-            <span className="truncate pr-8 select-all">{command}</span>
+          <div className="flex items-center justify-between gap-2.5 rounded-xl border border-fd-border bg-fd-muted/40 p-2.5 pl-3 font-mono text-xs text-fd-foreground">
+            <span className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap select-all scrollbar-thin">
+              {command}
+            </span>
             <button
               type="button"
               onClick={copyCommand}
-              className="absolute right-2 flex size-7 items-center justify-center rounded-lg border border-fd-border bg-fd-background text-fd-muted-foreground shadow-xs transition-colors hover:bg-fd-accent hover:text-fd-foreground cursor-pointer"
+              className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-fd-border bg-fd-background text-fd-muted-foreground shadow-xs transition-colors hover:bg-fd-accent hover:text-fd-foreground cursor-pointer"
               title="Copy command"
+              aria-label="Copy command"
             >
               {copied ? (
                 <Check className="size-3.5 text-emerald-500" />

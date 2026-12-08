@@ -126,17 +126,23 @@ export function VsSection() {
           description="No framework wins every row. This is the table we would want to read before picking one."
         />
 
-        <div className="overflow-x-auto overscroll-x-contain scrollbar-thin">
-          <table className="w-full min-w-[680px] border-separate border-spacing-0 text-sm">
+        <div className="overflow-x-auto overscroll-x-contain rounded-xl border border-fd-border/60 bg-fd-background scrollbar-thin">
+          <table className="w-full min-w-[500px] sm:min-w-[680px] border-separate border-spacing-0 text-sm">
             <thead>
               <tr>
-                <th className="sticky left-0 z-10 bg-fd-muted/20 px-4 py-3 text-left font-medium text-fd-muted-foreground">
+                <th className="sticky left-0 z-10 w-[175px] max-w-[175px] sm:w-auto sm:max-w-none bg-fd-background px-3 sm:px-4 py-3 text-left font-medium text-fd-muted-foreground">
                   Capability
                 </th>
-                <th className="px-3 py-3 text-center font-semibold text-fd-foreground">Taser.js</th>
-                <th className="px-3 py-3 text-center font-medium text-fd-muted-foreground">tRPC</th>
-                <th className="px-3 py-3 text-center font-medium text-fd-muted-foreground">oRPC</th>
-                <th className="px-3 py-3 text-center font-medium text-fd-muted-foreground">
+                <th className="whitespace-nowrap px-3 py-3 text-center font-semibold text-fd-foreground">
+                  Taser.js
+                </th>
+                <th className="whitespace-nowrap px-3 py-3 text-center font-medium text-fd-muted-foreground">
+                  tRPC
+                </th>
+                <th className="whitespace-nowrap px-3 py-3 text-center font-medium text-fd-muted-foreground">
+                  oRPC
+                </th>
+                <th className="whitespace-nowrap px-3 py-3 text-center font-medium text-fd-muted-foreground">
                   Hono RPC
                 </th>
               </tr>
@@ -146,7 +152,7 @@ export function VsSection() {
                 <tr key={row.label} className="group">
                   <th
                     scope="row"
-                    className="sticky left-0 z-10 border-t border-fd-border/60 bg-fd-muted/20 px-4 py-3 text-left font-normal"
+                    className="sticky left-0 z-10 w-[175px] max-w-[175px] sm:w-auto sm:max-w-none border-t border-fd-border/60 bg-fd-background px-3 sm:px-4 py-3 text-left font-normal"
                   >
                     <span className="text-fd-foreground">{row.label}</span>
                     {row.note ? (

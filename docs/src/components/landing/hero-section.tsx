@@ -7,7 +7,7 @@ import { ShimmerButton } from "@/components/ui/shimmer-button";
 import { gitConfig, playgroundUrl } from "@/lib/shared";
 
 import { HeroCliPill } from "./hero-cli-pill";
-import { HeroDemo } from "./hero-demo";
+import { HeroVisual } from "./hero-visual";
 import { SectionSeparator } from "./section-separator";
 
 export function HeroSection() {
@@ -67,7 +67,7 @@ export function HeroSection() {
           </div>
         </div>
 
-        <HeroDemo />
+        <HeroVisual />
       </div>
       <SectionSeparator position="bottom" />
     </section>

@@ -2,13 +2,44 @@ export type HeroCodeTab = {
   id: string;
   label: string;
   filename: string;
+  typeHintLabel: string;
+  typeHint: string;
+  badge: string;
 };
 
 export const heroCodeTabs: HeroCodeTab[] = [
-  { id: "layout", label: "Layout", filename: "routes/admin.ts" },
-  { id: "guard", label: "Guard", filename: "middleware/active.ts" },
-  { id: "route", label: "Route", filename: "routes/admin/reports.post.ts" },
-  { id: "client", label: "Client", filename: "client.ts" },
+  {
+    id: "layout",
+    label: "Layout",
+    filename: "routes/admin.ts",
+    badge: "Cascades",
+    typeHintLabel: "yields",
+    typeHint: "state: { user: User } · audit: AuditLog",
+  },
+  {
+    id: "guard",
+    label: "Guard",
+    filename: "middleware/plan.ts",
+    badge: "Branch-bound",
+    typeHintLabel: "scope",
+    typeHint: 'LayoutTree<"/admin/*"> · tsc rejects /public/*',
+  },
+  {
+    id: "route",
+    label: "Route",
+    filename: "routes/admin/reports.post.ts",
+    badge: "Zero casts",
+    typeHintLabel: "inferred",
+    typeHint: "({ state: { user, plan }, audit, req: { body: { title } } })",
+  },
+  {
+    id: "client",
+    label: "Client",
+    filename: "client.ts",
+    badge: "No codegen",
+    typeHintLabel: "res.json()",
+    typeHint: "Promise<{ id: string; by: string; title: string }>",
+  },
 ];
 
 /** Human-readable per-tab sources for Shiki. */
@@ -20,29 +51,32 @@ export default t.layout('/admin/*').use(async ({ ctx, req }, next) => {
   const user = await ctx.db.verifyUser(req.headers.get('authorization'))
   if (!user) return unauthorized({ message: 'Sign in required' })
 
-  return next({ user }) // Cascades into every route under /admin/*
+  // Cascades state.user & injects audit service to /admin/*
+  return next({ user }).provide({ audit: ctx.audit.for(user.id) })
 })`,
   guard: `import { middleware } from '@taserjs/router'
 import { forbidden } from '@taserjs/router/reply'
 
-// Branch-bound: the ID is a generated LayoutTree key, including the /* suffix.
-// tsc rejects this if mounted outside /admin/*.
-export const requireActive = middleware('/admin/*', async ({ state }, next) => {
-  if (!state.user.isActive) return forbidden({ message: 'Suspended' })
-
-  return next({ tier: state.user.tier })
+// Bound to the generated "/admin/*" LayoutTree key.
+// Mounting this on /public/* is a tsc compile error.
+export const requirePaidPlan = middleware('/admin/*', async ({ state }, next) => {
+  if (state.user.tier === 'free') {
+    return forbidden({ message: 'Paid plan required' })
+  }
+  return next({ plan: state.user.tier })
 })`,
   route: `import { t } from '@taserjs/router'
 import { created } from '@taserjs/router/reply'
 import { z } from 'zod'
-import { requireActive } from '../../middleware/active'
+import { requirePaidPlan } from '../../middleware/plan'
 
 export default t
   .post('/admin/reports')
-  .use(requireActive) // ✅ Allowed under /admin — ❌ tsc error on /public/*
+  .use(requirePaidPlan) // ✅ Allowed here · ❌ tsc error outside /admin/*
   .body(z.object({ title: z.string().min(1) }))
-  .handler(({ req, state }) => {
-    // state.user (admin.ts) + state.tier (requireActive) — zero \`as\` casts
+  .handler(async ({ req, state, audit }) => {
+    // state.user, state.plan, and audit are all inferred — zero casts
+    await audit.record('report.created', { title: req.body.title })
     return created({ id: crypto.randomUUID(), by: state.user.id, title: req.body.title })
   })`,
   client: `import { createClient } from '@taserjs/client'
@@ -50,6 +84,7 @@ import type { AppManifest } from './.taserjs/routes.gen.js'
 
 const api = createClient<AppManifest>({ baseUrl: 'http://localhost:3000' })
 
+// Path, body, and response are inferred straight from routes/
 const res = await api.admin.reports.$post({
   body: { title: 'Q4 Metrics' },
 })

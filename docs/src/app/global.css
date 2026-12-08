@@ -326,7 +326,7 @@ html > body[data-scroll-locked] {
 
 /* Let the highlighted block fill the panel instead of hugging its longest line. */
 .hero-code-block figure,
-.hero-code-block figure > div,
+.hero-code-block .fd-scroll-container,
 .hero-code-block pre {
   width: 100%;
 }
