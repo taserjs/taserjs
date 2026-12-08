@@ -95,5 +95,5 @@ export function resolveHeaders(
     return merge(sources as Array<Record<string, string> | undefined>);
   }
 
-  return Promise.all(sources.map((s) => (typeof s === "function" ? s() : s))).then(merge);
+  return Promise.all(sources.map(async (s) => (typeof s === "function" ? s() : s))).then(merge);
 }

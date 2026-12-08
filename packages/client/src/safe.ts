@@ -95,11 +95,7 @@ async function decode(response: Response, format: ClientResponseFormat): Promise
 async function decodeError(response: Response): Promise<unknown> {
   const type = response.headers.get("content-type") ?? "";
   if (!type.includes("json")) return undefined;
-  try {
-    return await response.json();
-  } catch {
-    return undefined;
-  }
+  return parseJson(response);
 }
 
 /** Splits a client call into success/failure; transport errors still reject. */

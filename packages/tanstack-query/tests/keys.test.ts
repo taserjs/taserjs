@@ -80,6 +80,37 @@ describe("key()", () => {
 
     expect($.users.key).toBe($.users.key);
   });
+
+  it("preserves traversal into routes with a `key` segment while keeping key() callable", async () => {
+    const captured: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      captured.push(typeof input === "string" ? input : input.toString());
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "content-type": "application/json" },
+      });
+    });
+    const manifest = {
+      routes: {
+        "/key": { GET: {} },
+        "/users/key": { GET: {} },
+      },
+    } as const;
+    const $ = createQueryUtils<typeof manifest>({
+      baseUrl: "http://api.test",
+      fetch: fetchImpl as unknown as typeof fetch,
+    });
+
+    expect($.key()).toEqual([]);
+    expect($.key.key()).toEqual(["key"]);
+    expect($.key.$get.queryKey()).toEqual(["key", "$get"]);
+
+    expect($.users.key()).toEqual(["users"]);
+    expect($.users.key.key()).toEqual(["users", "key"]);
+    expect($.users.key.$get.queryKey()).toEqual(["users", "key", "$get"]);
+
+    await expect($.users.key.$get.queryOptions().queryFn({})).resolves.toEqual({ ok: true });
+    expect(captured).toEqual(["http://api.test/users/key"]);
+  });
 });
 
 describe("mutationKey()", () => {

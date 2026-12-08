@@ -25,7 +25,7 @@ Helpers, all inferred from `AppManifest`:
 - Deterministic keys — `[...keyPrefix, ...urlSegments, "$verb", [paramName, value], { query }, { body }]` — with object key order normalised, the verb kept as a discriminator, and bodies preserved whole so `{}`, `[]`, and array positions stay distinct.
 - Non-2xx responses reject with `TaserQueryError`, since the client itself never throws on a status; transport failures (offline, abort) still reject the promise and surface unchanged.
 
-`@tanstack/query-core` stays a peer dependency and is never imported at runtime: the returned objects are structural `queryKey` / `queryFn` shapes, so the adapter is framework-agnostic (React, Vue, Solid, Svelte).
+`@tanstack/query-core` is a peer dependency and is never imported at runtime: the returned objects are structural `queryKey` / `queryFn` shapes, so the adapter is framework-agnostic (React, Vue, Solid, Svelte).
 
 Companion changes in this release:
 

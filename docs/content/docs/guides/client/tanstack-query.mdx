@@ -13,10 +13,8 @@ import { Callout } from "fumadocs-ui/components/callout";
 ## 1. Install
 
 ```bash
-pnpm add @taserjs/tanstack-query @tanstack/query-core
+pnpm add @taserjs/tanstack-query
 ```
-
-`@taserjs/client` is a dependency, so you do not install it separately. `@tanstack/query-core` is a peer dependency, not a bundled one — the adapter never imports it at runtime. It works with every framework binding (`@tanstack/react-query`, `@tanstack/vue-query`, `@tanstack/solid-query`, `@tanstack/svelte-query`), because it only produces plain option objects.
 
 ---
 
@@ -224,14 +222,16 @@ useQuery({
 
 `TaserQueryError` exposes the raw `response` and the parsed `body` (the `{ errors: [...] }` envelope from a `422`, for example).
 
-A **transport** failure is different: an offline network error, a DNS failure, or an aborted request rejects the returned promise before any `Response` exists, so no `TaserQueryError` is produced. TanStack records that rejection on the query and re-throws it only as data — `useQuery` has no per-query `onError` in v5, and a `try/catch` around the hook cannot catch an asynchronous rejection. Read the failure off the returned state:
+Other failures do not produce a `TaserQueryError`: an offline network error, DNS failure, or aborted request rejects before any `Response` exists, and client-side failures from interceptors, header resolvers, or response body decoding also reject directly. TanStack records that rejection on the query and exposes it as state — `useQuery` has no per-query `onError` in v5, and a `try/catch` around the hook cannot catch an asynchronous rejection. Read the failure off the returned state:
 
 ```tsx
 const { data, error, isError } = useQuery(api.users._id.$get.queryOptions({ param: { id } }));
 
 if (isError) {
-  // `TaserQueryError` means the server answered non-2xx; anything else never reached it.
-  const unreachable = !(error instanceof TaserQueryError);
+  // `TaserQueryError` means the server returned a non-2xx HTTP response.
+  // Any other error may come from transport, interceptors, or decoding, so it
+  // does not establish whether the server received the request.
+  const isHttpError = error instanceof TaserQueryError;
 }
 ```
 
@@ -243,7 +243,7 @@ new QueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
       if (error instanceof TaserQueryError) reportServerError(error, query.queryKey);
-      else reportTransportFailure(error);
+      else reportClientOrTransportError(error);
     },
   }),
 });
@@ -254,7 +254,7 @@ new QueryClient({
 useQuery({ ...api.users._id.$get.queryOptions({ param: { id } }), throwOnError: true });
 ```
 
-The `retry` callback above runs for both kinds, so `error instanceof TaserQueryError` is the check that separates "the server said no" from "the request never arrived".
+The `retry` callback above runs for both kinds, so `error instanceof TaserQueryError` is the check that separates a non-2xx HTTP response from transport, interceptor, or decoding errors.
 
 <Callout type="warn" title="Response validation is not a production guarantee">
   `.returns()` contracts are enforced by `tsc` everywhere, but the runtime check is hard-disabled

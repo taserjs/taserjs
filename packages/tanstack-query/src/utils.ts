@@ -209,7 +209,17 @@ export function createQueryUtils(
     const cached = branches.get(id);
     if (cached) return cached;
 
-    const key = () => [...keyPrefix, ...buildBranchKey(path)];
+    const keyFn = () => [...keyPrefix, ...buildBranchKey(path)];
+    const key = new Proxy(keyFn, {
+      get(fn, prop, receiver) {
+        if (typeof prop !== "string") return Reflect.get(fn, prop, receiver);
+        const child = Reflect.get(target, "key");
+        if (child == null || (typeof child !== "object" && typeof child !== "function")) {
+          return Reflect.get(fn, prop, receiver);
+        }
+        return Reflect.get(wrap([...path, "key"], child) as object, prop);
+      },
+    });
     const branch = new Proxy(target, {
       get(node, prop, receiver) {
         if (prop === "key") return key;

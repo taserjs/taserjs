@@ -136,5 +136,14 @@ describe("url utils", () => {
       Authorization: "Bearer token-123",
       "X-Per-Request": "true",
     });
+
+    const rejected = resolveHeaders(
+      async () => ({ "X-Async": "1" }),
+      () => {
+        throw new Error("sync header failure");
+      },
+    );
+    expect(rejected).toBeInstanceOf(Promise);
+    await expect(rejected).rejects.toThrow("sync header failure");
   });
 });

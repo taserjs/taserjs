@@ -179,6 +179,29 @@ describe("safe() runtime", () => {
     await expect(safe(api.plain.$get())).rejects.toThrow("stream broke");
   });
 
+  it("tolerates malformed JSON on error responses while letting body-read errors reject", async () => {
+    const malformedApi = makeClient(
+      () => new Response("{bad", { status: 500, headers: { "content-type": "application/json" } }),
+    );
+    const malformed = await safe(malformedApi.plain.$get());
+    expect(malformed.isSuccess).toBe(false);
+    expect(malformed.status).toBe(500);
+    expect(malformed.error).toBeUndefined();
+
+    const brokenStreamApi = makeClient(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error("error stream broke"));
+            },
+          }),
+          { status: 500, headers: { "content-type": "application/json" } },
+        ),
+    );
+    await expect(safe(brokenStreamApi.plain.$get())).rejects.toThrow("error stream broke");
+  });
+
   it("honours the transported format over the content type", async () => {
     // A JSON-typed Blob would be decoded as JSON without the format header.
     const api = makeClient(() =>

@@ -167,7 +167,9 @@ export type ClientResponse<TJson = unknown, TFormat extends ClientResponseFormat
   readonly _data?: TJson;
   readonly _format?: TFormat;
   json: TFormat extends "json" ? () => Promise<TJson> : never;
-  text(): TFormat extends "text" | "html" ? Promise<TJson & string> : Promise<string>;
+  text(): TFormat extends "text" | "html"
+    ? Promise<TJson extends string ? TJson : string>
+    : Promise<string>;
 };
 ```
 
