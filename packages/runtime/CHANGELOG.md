@@ -1,5 +1,13 @@
 # @taserjs/runtime
 
+## 0.3.4
+
+### Patch Changes
+
+- Updated dependencies [c397216]
+  - @taserjs/router@0.3.4
+  - @taserjs/utils@0.3.4
+
 ## 0.3.3
 
 ### Patch Changes
