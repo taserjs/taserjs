@@ -6,7 +6,7 @@ import { PIN_NAMES, resolvePin } from "./pins";
 import { MANIFEST_PATH, PLAYGROUND_CONFIG, scanProject } from "./scan";
 import { vfs } from "./vfs";
 
-const REQUEST_TIMEOUT_MS = 5_000;
+const REQUEST_TIMEOUT_MS = 10_000;
 
 export interface RunnerError {
   file: string;
@@ -426,6 +426,18 @@ export interface RequestInput {
 }
 
 export async function request(input: RequestInput): Promise<RunResult> {
+  const first = await requestOnce(input);
+  if (first.kind !== "timeout") return first;
+  // The timed-out attempt terminated the worker; rebuild before retrying once.
+  await rebuild();
+  const retried = await requestOnce(input);
+  if (retried.kind !== "timeout") return retried;
+  // Restore readiness so the next Send does not start from a dead worker.
+  void rebuild();
+  return retried;
+}
+
+async function requestOnce(input: RequestInput): Promise<RunResult> {
   const started = performance.now();
   await waitForBuild();
   if (!worker && status.phase !== "error") await rebuild();
@@ -458,10 +470,6 @@ export async function request(input: RequestInput): Promise<RunResult> {
       body: input.body,
     });
   });
-}
-
-export function requestRebuild(): void {
-  void rebuild();
 }
 
 export { MANIFEST_PATH as manifestPath, PLAYGROUND_CONFIG };

@@ -1,10 +1,13 @@
+import { Menu } from "@base-ui/react/menu";
 import { Toast } from "@base-ui/react/toast";
 import { Tooltip } from "@base-ui/react/tooltip";
 import {
   AlertTriangle,
   BookOpen,
   Check,
+  ChevronDown,
   Code2,
+  LayoutTemplate,
   Loader2,
   Moon,
   RotateCcw,
@@ -14,53 +17,22 @@ import {
 import { useState } from "react";
 
 import { writeHash } from "../persist";
-import type { BuildStatus } from "../runner";
 import { shortenUrl } from "../shorten";
+import type { TemplateSummary } from "../templates";
 import type { Theme } from "../theme";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { TaserLogo } from "./TaserLogo";
 
 interface TopBarProps {
-  buildStatus: BuildStatus;
   inlayHints: boolean;
   onToggleInlayHints: () => void;
   theme: Theme;
   onToggleTheme: () => void;
   oversizedUrl: boolean;
   onReset: () => void;
-}
-
-function StatusPill({ status }: { status: BuildStatus }): React.JSX.Element {
-  if (status.phase === "booting") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
-        <Loader2 className="size-3 animate-spin" />
-        Loading compiler
-      </span>
-    );
-  }
-  if (status.phase === "building") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 px-2.5 py-0.5 text-[11px] font-medium text-orange-600 dark:text-orange-400">
-        <Loader2 className="size-3 animate-spin" />
-        Building
-      </span>
-    );
-  }
-  if (status.phase === "error") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-medium text-rose-600 dark:text-rose-400">
-        <span className="size-1.5 rounded-full bg-rose-500" />
-        {status.errors.length === 1 ? "1 build error" : `${status.errors.length} build errors`}
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-      <span className="size-1.5 rounded-full bg-emerald-500" />
-      Ready · {status.routes.length} {status.routes.length === 1 ? "route" : "routes"}
-    </span>
-  );
+  activeTemplateId: string;
+  templates: TemplateSummary[];
+  onSelectTemplate: (id: string) => void;
 }
 
 function ActionTooltip({
@@ -85,13 +57,15 @@ function ActionTooltip({
 }
 
 export function TopBar({
-  buildStatus,
   inlayHints,
   onToggleInlayHints,
   theme,
   onToggleTheme,
   oversizedUrl,
   onReset,
+  activeTemplateId,
+  templates,
+  onSelectTemplate,
 }: TopBarProps): React.JSX.Element {
   const [sharing, setSharing] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -162,9 +136,56 @@ export function TopBar({
         <span className="rounded-full border border-orange-500/30 bg-pg-accent-soft px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-pg-primary uppercase">
           Playground
         </span>
-        <div className="hidden sm:block">
-          <StatusPill status={buildStatus} />
-        </div>
+        {templates.length > 0 && (
+          <Menu.Root>
+            <Menu.Trigger
+              aria-label="Load a project template"
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-pg-border bg-pg-surface px-2.5 text-xs font-medium text-pg-fg transition-colors hover:bg-pg-hover"
+            >
+              <LayoutTemplate className="size-3.5 text-pg-fg-muted" />
+              <span className="max-w-[16ch] truncate">
+                {templates.find((template) => template.id === activeTemplateId)?.name ??
+                  "Templates"}
+              </span>
+              <ChevronDown className="size-3 text-pg-fg-muted" />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner sideOffset={6} align="start" className="z-50">
+                <Menu.Popup className="min-w-[280px] max-w-[calc(100vw-2rem)] rounded-xl border border-pg-border-strong bg-pg-surface p-1.5 shadow-2xl">
+                  <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-pg-fg-muted uppercase">
+                    Project templates
+                  </div>
+                  <Menu.RadioGroup
+                    value={activeTemplateId}
+                    onValueChange={(next) => {
+                      if (typeof next === "string") onSelectTemplate(next);
+                    }}
+                  >
+                    {templates.map((template) => (
+                      <Menu.RadioItem
+                        key={template.id}
+                        value={template.id}
+                        closeOnClick
+                        className="group flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 outline-none data-[checked]:bg-pg-accent-soft data-[highlighted]:bg-pg-hover"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-xs font-semibold text-pg-fg group-data-[checked]:text-pg-primary">
+                            {template.name}
+                          </span>
+                          {template.description && (
+                            <span className="mt-0.5 block text-[11px] leading-snug text-pg-fg-muted">
+                              {template.description}
+                            </span>
+                          )}
+                        </div>
+                      </Menu.RadioItem>
+                    ))}
+                  </Menu.RadioGroup>
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+        )}
       </div>
 
       {/* Right: Actions */}

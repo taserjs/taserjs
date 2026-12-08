@@ -5,9 +5,13 @@ declare module "*?worker" {
   export default WorkerFactory;
 }
 
-/** Vite HMR handle (only the API the entry uses). */
+/** Vite HMR handle + eager raw-glob (only the API surface the playground uses). */
 interface ImportMeta {
   readonly hot?: { readonly decline: () => void };
+  readonly glob: <T = unknown>(
+    pattern: string,
+    options: { eager: true; query?: string; import?: string },
+  ) => Record<string, T>;
 }
 
 declare module "virtual:taser-dts" {

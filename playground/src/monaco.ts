@@ -296,3 +296,22 @@ export function registerOpenFile(
 }
 
 export { editor, isGeneratedPath, ts, Uri };
+
+/**
+ * Monaco measures glyph widths once at editor creation. The self-hosted editor
+ * font loads asynchronously (`font-display: swap`), so first measurements can
+ * come from the fallback font — the symptom is a caret, selection, and typed
+ * text drawn at drifting offsets (most visible on Windows at 125–150% display
+ * scaling). Re-measuring after the real font settles realigns them.
+ */
+export function remeasureFontsWhenLoaded(): void {
+  const fonts = document.fonts;
+  const remeasure = (): void => editor.remeasureFonts();
+  // `fonts.ready` alone can resolve before the editor's first render triggers
+  // the fetch, so request the family explicitly and re-measure on each settle.
+  for (const style of ["400", "italic", "700"]) {
+    void fonts.load(`${style} 13.5px "JetBrains Mono"`).then(remeasure);
+  }
+  fonts.ready.then(remeasure);
+  fonts.addEventListener("loadingdone", remeasure);
+}

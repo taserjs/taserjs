@@ -1,0 +1,12 @@
+{
+  "id": "basic",
+  "name": "Basic",
+  "description": "Two routes, a root timing layout, and a typed app context",
+  "active": "/routes/index.get.ts",
+  "files": {
+    "/taser.ts": "import { createContext, defineTaser } from \"@taserjs/router\";\n\nconst context = createContext({\n  request: () => ({ requestId: crypto.randomUUID() }),\n});\n\nexport default defineTaser().context(context);\n",
+    "/routes/index.get.ts": "import { t } from \"@taserjs/router\";\nimport { json } from \"@taserjs/router/reply\";\n\nexport default t.get(\"/\").handler(async () => {\n  return json({ message: \"Hello from /\" });\n});\n",
+    "/routes/users/$id.get.ts": "import { t } from \"@taserjs/router\";\nimport { json } from \"@taserjs/router/reply\";\nimport z from \"zod\";\n\nexport default t\n  .get(\"/users/:id\")\n  .params(z.object({ id: z.string().min(1) }))\n  .query(z.object({ full: z.boolean().optional() }))\n  .handler(async ({ req, ctx, state }) => {\n    return json({\n      id: req.params.id,\n      full: req.query.full ?? false,\n      requestId: ctx.requestId,\n      tookMs: Date.now() - state.startedAt,\n    });\n  });\n",
+    "/routes/$.ts": "import { t } from \"@taserjs/router\";\n\nexport default t.layout(\"/*\").use(async (_args, next) => {\n  // Root layout middleware: inherited by every route beneath it.\n  const start = Date.now();\n  return await next({ startedAt: start });\n});\n"
+  }
+}

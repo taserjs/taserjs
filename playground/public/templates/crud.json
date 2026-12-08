@@ -1,0 +1,14 @@
+{
+  "id": "crud",
+  "name": "CRUD API",
+  "description": "In-memory store, zod body validation, and status replies",
+  "active": "/routes/tasks/index.post.ts",
+  "files": {
+    "/taser.ts": "import { createContext, defineTaser } from \"@taserjs/router\";\n\ninterface Task {\n  id: string;\n  title: string;\n  done: boolean;\n}\n\nconst context = createContext({\n  boot: () => {\n    const tasks = new Map<string, Task>();\n    tasks.set(\"t-1\", { id: \"t-1\", title: \"Explore the CRUD template\", done: false });\n    return { tasks };\n  },\n  request: () => ({ requestId: crypto.randomUUID() }),\n});\n\nexport default defineTaser().context(context);\n",
+    "/routes/tasks/index.get.ts": "import { t } from \"@taserjs/router\";\nimport { json } from \"@taserjs/router/reply\";\n\nexport default t.get(\"/tasks\").handler(async ({ ctx }) => {\n  return json({ tasks: [...ctx.tasks.values()] });\n});\n",
+    "/routes/tasks/index.post.ts": "import { t } from \"@taserjs/router\";\nimport { created } from \"@taserjs/router/reply\";\nimport z from \"zod\";\n\nexport default t\n  .post(\"/tasks\")\n  .body(z.object({ title: z.string().min(1, \"Title is required\") }))\n  .handler(async ({ req, ctx }) => {\n    const task = { id: crypto.randomUUID(), title: req.body.title, done: false };\n    ctx.tasks.set(task.id, task);\n    return created(task);\n  });\n",
+    "/routes/tasks/$id.get.ts": "import { t } from \"@taserjs/router\";\nimport { json, notFound } from \"@taserjs/router/reply\";\n\nexport default t.get(\"/tasks/:id\").handler(async ({ req, ctx }) => {\n  const task = ctx.tasks.get(req.params.id);\n  return task ? json(task) : notFound({ message: `No task ${req.params.id}` });\n});\n",
+    "/routes/tasks/$id.patch.ts": "import { t } from \"@taserjs/router\";\nimport { json, notFound } from \"@taserjs/router/reply\";\nimport z from \"zod\";\n\nexport default t\n  .patch(\"/tasks/:id\")\n  .body(\n    z.object({\n      title: z.string().min(1).optional(),\n      done: z.boolean().optional(),\n    }),\n  )\n  .handler(async ({ req, ctx }) => {\n    const task = ctx.tasks.get(req.params.id);\n    if (!task) return notFound({ message: `No task ${req.params.id}` });\n    const updated = { ...task, ...req.body };\n    ctx.tasks.set(updated.id, updated);\n    return json(updated);\n  });\n",
+    "/routes/tasks/$id.delete.ts": "import { t } from \"@taserjs/router\";\nimport { noContent, notFound } from \"@taserjs/router/reply\";\n\nexport default t.delete(\"/tasks/:id\").handler(async ({ req, ctx }) => {\n  if (!ctx.tasks.delete(req.params.id)) {\n    return notFound({ message: `No task ${req.params.id}` });\n  }\n  return noContent();\n});\n"
+  }
+}

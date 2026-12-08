@@ -1,4 +1,4 @@
-import { compareBySegments } from "@taserjs/cli/codegen";
+import { compareBySegments, deriveCanonicalUrl, parseFilePath } from "@taserjs/cli/codegen";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { computeVisibleRouteCount } from "../src/components/RoutePickerBar";
@@ -14,7 +14,44 @@ import {
 } from "../src/scaffold";
 import { extractRootCall } from "../src/scan";
 import { clearShortenCache, isPublicShareUrl, shortenUrl } from "../src/shorten";
+import { DEFAULT_ACTIVE, starterProject } from "../src/starter";
 import { isGeneratedPath, isHiddenPath, Vfs, type VfsEvent } from "../src/vfs";
+
+const templateSources = import.meta.glob<string>("../public/templates/*.json", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
+
+interface TemplateSnapshot {
+  id: string;
+  name: string;
+  description: string;
+  active: string;
+  files: Record<string, string>;
+}
+
+interface TemplateManifestEntry {
+  id: string;
+  name: string;
+  description: string;
+}
+
+function templateJson(id: string): unknown {
+  const source = templateSources[`../public/templates/${id}.json`];
+  expect(source, `template ${id}.json must exist`).toBeDefined();
+  return JSON.parse(source!);
+}
+
+function readManifest(): TemplateManifestEntry[] {
+  const manifest = templateJson("index") as { templates?: unknown } | null;
+  expect(Array.isArray(manifest?.templates)).toBe(true);
+  return manifest!.templates as TemplateManifestEntry[];
+}
+
+function readTemplate(id: string): TemplateSnapshot {
+  return templateJson(id) as TemplateSnapshot;
+}
 
 describe("playground pins", () => {
   it("exports compareBySegments from codegen and compares paths stably", () => {
@@ -323,5 +360,44 @@ export default usersRoute;
   it("supports OPTIONS and QUERY in HTTP_METHODS", () => {
     expect(HTTP_METHODS).toContain("OPTIONS");
     expect(HTTP_METHODS).toContain("QUERY");
+  });
+});
+
+describe("playground project templates", () => {
+  it("keeps the built-in starter and the basic template in sync", () => {
+    const basic = readTemplate("basic");
+    expect(basic.files).toEqual(starterProject());
+    expect(basic.active).toBe(DEFAULT_ACTIVE);
+  });
+
+  it("ships a valid snapshot for every manifest entry", () => {
+    for (const entry of readManifest()) {
+      const template = readTemplate(entry.id);
+      expect(template.id).toBe(entry.id);
+      expect(Object.keys(template.files).length).toBeGreaterThan(0);
+      expect(Object.keys(template.files)).toContain(template.active);
+      for (const [path, content] of Object.entries(template.files)) {
+        expect(path.startsWith("/")).toBe(true);
+        expect(path.startsWith("/.taserjs")).toBe(false);
+        expect(typeof content).toBe("string");
+        expect(content.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("only contains routes whose path literals match their filenames", () => {
+    for (const entry of readManifest()) {
+      for (const [path, content] of Object.entries(readTemplate(entry.id).files)) {
+        if (!path.startsWith("/routes/")) continue;
+        const parsed = parseFilePath(path.slice("/routes/".length));
+        if (!parsed || parsed.verb === null) continue;
+
+        const { canonicalPath } = deriveCanonicalUrl(parsed.dir, parsed.stem);
+        const found = extractRootCall(content);
+        expect(found, `${entry.id}: ${path}`).not.toBeNull();
+        expect(found!.verb, `${entry.id}: ${path}`).toBe(parsed.verb);
+        expect(found!.path, `${entry.id}: ${path}`).toBe(canonicalPath);
+      }
+    }
   });
 });

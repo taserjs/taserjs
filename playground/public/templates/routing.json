@@ -1,0 +1,13 @@
+{
+  "id": "routing",
+  "name": "Routing patterns",
+  "description": "Splats, optional params, and multi-method handlers",
+  "active": "/routes/files/$.get.ts",
+  "files": {
+    "/taser.ts": "import { defineTaser } from \"@taserjs/router\";\n\nexport default defineTaser();\n",
+    "/routes/index.get.ts": "import { t } from \"@taserjs/router\";\nimport { json } from \"@taserjs/router/reply\";\n\nexport default t.get(\"/\").handler(async () => {\n  return json({\n    message: \"Routing patterns template — try /files/docs/a.pdf, /profiles, /profiles/42, or POST /echo\",\n  });\n});\n",
+    "/routes/files/$.get.ts": "import { t } from \"@taserjs/router\";\nimport { json } from \"@taserjs/router/reply\";\nimport z from \"zod\";\n\n// `$.get.ts` is a splat: everything after /files/ lands in `req.params._splat`.\nexport default t\n  .get(\"/files/*\")\n  .query(z.object({ download: z.string().optional() }))\n  .handler(async ({ req }) => {\n    return json({ splat: req.params._splat, query: req.query });\n  });\n",
+    "/routes/profiles/{-$id}.get.ts": "import { t } from \"@taserjs/router\";\nimport { json } from \"@taserjs/router/reply\";\n\n// `{-$id}` is an optional param: matches both /profiles and /profiles/42.\nexport default t.get(\"/profiles/:id?\").handler(async ({ req }) => {\n  return json({ profile: req.params.id ?? \"anonymous\" });\n});\n",
+    "/routes/echo.any.ts": "import { t } from \"@taserjs/router\";\nimport { json } from \"@taserjs/router/reply\";\n\n// `any` registers one handler for several methods.\nexport default t.any(\"/echo\", [\"GET\", \"POST\"]).handler(async ({ req }) => {\n  return json({ method: req.method, path: req.path, url: req.url });\n});\n"
+  }
+}

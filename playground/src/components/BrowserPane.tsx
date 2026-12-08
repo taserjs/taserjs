@@ -25,7 +25,6 @@ import {
 import {
   getBuildStatus,
   request,
-  requestRebuild,
   waitForBuild,
   type BuildStatus,
   type ConsoleLevel,
@@ -129,9 +128,6 @@ export function BrowserPane({ buildStatus, onJumpToError }: BrowserPaneProps): R
           : { method: activeMethod, url: href, headers: reqHeaders },
       );
 
-      if (response.kind === "timeout") {
-        requestRebuild();
-      }
       if (seq !== requestSeqRef.current) return;
       setResult(response);
     } catch (err) {
@@ -146,15 +142,6 @@ export function BrowserPane({ buildStatus, onJumpToError }: BrowserPaneProps): R
       if (seq === requestSeqRef.current) setSending(false);
     }
   };
-
-  // Run GET / once after initial compiler boot.
-  useEffect(() => {
-    if (buildStatus.phase === "ready" && !autoRan.current) {
-      autoRan.current = true;
-      void dispatchRequest("GET", "/");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-time auto-run
-  }, [buildStatus.phase]);
 
   const handlePickRoute = (routeMethod: string, canonicalPath: string): void => {
     const normalizedMethod =
@@ -171,6 +158,25 @@ export function BrowserPane({ buildStatus, onJumpToError }: BrowserPaneProps): R
     }
     void dispatchRequest(resolvedMethod, sample);
   };
+
+  // Auto-run the first discovered route after the initial compiler boot; the
+  // hardcoded GET / fell back to a 404 on templates without a root route.
+  useEffect(() => {
+    if (buildStatus.phase !== "ready" || autoRan.current) return;
+    autoRan.current = true;
+    const first = buildStatus.routes[0];
+    // Deferred one tick so the pick's state updates don't fire synchronously
+    // inside the effect.
+    const timer = window.setTimeout(() => {
+      if (first) {
+        handlePickRoute(first.method, first.canonicalPath);
+      } else {
+        void dispatchRequest("GET", "/");
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-time auto-run
+  }, [buildStatus.phase, buildStatus.routes]);
 
   const formatRequestBody = (): void => {
     try {
@@ -663,8 +669,9 @@ export function BrowserPane({ buildStatus, onJumpToError }: BrowserPaneProps): R
           </div>
         ) : result?.kind === "timeout" ? (
           <div className="m-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
-            Request timed out after {(result.ms / 1000).toFixed(1)}s (possible infinite loop). The
-            worker was terminated and is rebuilding.
+            Request timed out after {(result.ms / 1000).toFixed(1)}s (slow handler or possible
+            infinite loop). The worker was rebuilt and the request retried automatically before
+            showing this message.
           </div>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">

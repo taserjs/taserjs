@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { Group, Panel, Separator } from "react-resizable-panels";
 
 import { BrowserPane } from "./components/BrowserPane";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import { EditorPane, type JumpTarget } from "./components/EditorPane";
 import { FileTree } from "./components/FileTree";
 import { TopBar } from "./components/TopBar";
@@ -20,6 +21,14 @@ import {
 } from "./persist";
 import { getBuildStatus, rebuild, subscribeBuildStatus, syncManifest } from "./runner";
 import { DEFAULT_ACTIVE, starterProject } from "./starter";
+import {
+  fetchTemplateList,
+  getActiveTemplateId,
+  loadTemplate,
+  setActiveTemplateId,
+  type Template,
+  type TemplateSummary,
+} from "./templates";
 import { useTheme } from "./theme";
 import { isHiddenPath, vfs } from "./vfs";
 
@@ -116,6 +125,7 @@ function ensureBooted(): string | null {
 function PlaygroundShell(): React.JSX.Element {
   const narrow = useNarrowLayout();
   const { theme, toggleTheme } = useTheme();
+  const toastManager = Toast.useToastManager();
   const [mode, setMode] = useState<"files" | "code" | "runner">("code");
   const [initialActive] = useState<string | null>(() => ensureBooted());
   const [tabState, setTabState] = useState<{ openFiles: string[]; active: string | null }>(() => ({
@@ -125,6 +135,11 @@ function PlaygroundShell(): React.JSX.Element {
   const { openFiles, active } = tabState;
   const [inlayHints, setInlayHints] = useState(false);
   const [jumpTarget, setJumpTarget] = useState<JumpTarget | null>(null);
+  const [templates, setTemplates] = useState<TemplateSummary[]>([]);
+  const [pendingTemplate, setPendingTemplate] = useState<Template | null>(null);
+  const [activeTemplateId, setActiveTemplate] = useState<string>(
+    () => getActiveTemplateId() ?? "basic",
+  );
 
   const activeRef = useRef<string | null>(initialActive);
 
@@ -189,14 +204,58 @@ function PlaygroundShell(): React.JSX.Element {
     [],
   );
 
-  const handleReset = useCallback((): void => {
-    vfs.hydrate(starterProject(), "ui");
-    setTabState({ openFiles: [DEFAULT_ACTIVE], active: DEFAULT_ACTIVE });
+  const applyProject = useCallback((files: Record<string, string>, active: string): void => {
+    vfs.hydrate(files, "ui");
+    setTabState({ openFiles: [active], active });
     for (const path of vfs.list()) ensureModel(path);
     syncManifest();
     writeHash();
     writeMirror();
     void rebuild();
+  }, []);
+
+  const handleReset = useCallback((): void => {
+    applyProject(starterProject(), DEFAULT_ACTIVE);
+    setActiveTemplateId("basic");
+    setActiveTemplate("basic");
+  }, [applyProject]);
+
+  const handleSelectTemplate = useCallback(
+    (id: string): void => {
+      void loadTemplate(id)
+        .then((template) => setPendingTemplate(template))
+        .catch((err: unknown) => {
+          toastManager.add({
+            title: "Could not load template",
+            description: String((err as Error)?.message ?? err),
+          });
+        });
+    },
+    [toastManager],
+  );
+
+  const handleConfirmTemplate = useCallback((): void => {
+    if (!pendingTemplate) return;
+    applyProject(pendingTemplate.files, pendingTemplate.active);
+    setActiveTemplateId(pendingTemplate.id);
+    // Hard reload: the boot pipeline (hash/mirror → models → runtime worker)
+    // then starts entirely from the template's clean state.
+    window.location.reload();
+  }, [applyProject, pendingTemplate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchTemplateList()
+      .then((list) => {
+        if (!cancelled) setTemplates(list);
+      })
+      .catch(() => {
+        // Manifest unavailable (offline/blocked): the dropdown stays hidden
+        // and the built-in starter keeps working.
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -297,13 +356,15 @@ function PlaygroundShell(): React.JSX.Element {
   return (
     <div className="flex h-full flex-col bg-pg-bg text-pg-fg">
       <TopBar
-        buildStatus={buildStatus}
         inlayHints={inlayHints}
         onToggleInlayHints={() => setInlayHints((value) => !value)}
         theme={theme}
         onToggleTheme={toggleTheme}
         oversizedUrl={oversizedUrl}
         onReset={handleReset}
+        activeTemplateId={activeTemplateId}
+        templates={templates}
+        onSelectTemplate={handleSelectTemplate}
       />
 
       {narrow ? (
@@ -373,6 +434,17 @@ function PlaygroundShell(): React.JSX.Element {
       )}
 
       <ToastList />
+
+      <ConfirmDialog
+        open={pendingTemplate !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingTemplate(null);
+        }}
+        title={`Load the “${pendingTemplate?.name ?? ""}” template?`}
+        description="This replaces the current project files with the template's starter code. Your current edits will be replaced."
+        confirmLabel="Load template"
+        onConfirm={handleConfirmTemplate}
+      />
     </div>
   );
 }

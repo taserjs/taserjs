@@ -1,0 +1,24 @@
+{
+  "templates": [
+    {
+      "id": "basic",
+      "name": "Basic",
+      "description": "Two routes, a root timing layout, and a typed app context"
+    },
+    {
+      "id": "middleware",
+      "name": "Middleware & state",
+      "description": "Scoped, pathless, and breakout layouts with cascading state"
+    },
+    {
+      "id": "crud",
+      "name": "CRUD API",
+      "description": "In-memory store, zod body validation, and status replies"
+    },
+    {
+      "id": "routing",
+      "name": "Routing patterns",
+      "description": "Splats, optional params, and multi-method handlers"
+    }
+  ]
+}

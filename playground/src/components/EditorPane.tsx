@@ -7,6 +7,7 @@ import {
   ensureModel,
   markerList,
   MONACO_THEMES,
+  remeasureFontsWhenLoaded,
   watchMarkers,
   type EditorDiagnostic,
 } from "../monaco";
@@ -99,6 +100,7 @@ export function EditorPane({
       },
     });
     editorRef.current = instance;
+    remeasureFontsWhenLoaded();
     const stopMarkers = watchMarkers(() => setDiagnostics(markerList()));
     setDiagnostics(markerList());
     return () => {
