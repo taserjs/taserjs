@@ -3,7 +3,6 @@ import { isPlainObjectOrArray } from "./object.js";
 
 export type ResponseFormat = "json" | "text" | "html" | "binary" | "stream" | "redirect";
 
-/** A `Response` carrying its payload and format at the type level. */
 export interface TypedResponse<
   T = unknown,
   TStatus extends number = number,
@@ -13,7 +12,9 @@ export interface TypedResponse<
   readonly _status?: TStatus;
   readonly _format?: TFormat;
   json: TFormat extends "json" ? () => Promise<T> : never;
-  text(): TFormat extends "text" | "html" ? Promise<T & string> : Promise<string>;
+  text(): TFormat extends "text" | "html"
+    ? Promise<T extends string ? T : string>
+    : Promise<string>;
 }
 
 export type ExtractStatus<
@@ -21,10 +22,6 @@ export type ExtractStatus<
   TInit extends ResponseInit | undefined,
 > = TInit extends { status: infer S extends number } ? S : TDefault;
 
-/**
- * `unknown extends T` detects `any` from a cast: `[any] extends [string]` is
- * true, which would otherwise misreport text.
- */
 export type FormatOf<T> = unknown extends T
   ? "json"
   : [T] extends [string]
@@ -33,39 +30,46 @@ export type FormatOf<T> = unknown extends T
       ? "binary"
       : [T] extends [ReadableStream]
         ? "stream"
-        : "json";
+        : [T] extends [URLSearchParams | FormData]
+          ? "text"
+          : "json";
 
-/**
- * Scalars whose `Response` body would otherwise be coerced to `text/plain`. `FormatOf<T>` classes
- * them as JSON, so they must go through `JSON.stringify` to keep the payload and format in sync.
- */
-function isJsonScalar(value: unknown): value is number | boolean {
-  return typeof value === "number" || typeof value === "boolean";
-}
-
-function inferRuntimeFormat(data: unknown, serializedAsJson: boolean): ResponseFormat {
-  if (data === undefined || data === null || serializedAsJson) return "json";
-  if (typeof data === "string") return "text";
-  if (data instanceof Blob || data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
-    return "binary";
-  }
-  if (data instanceof ReadableStream) return "stream";
-  return "text";
-}
+/** Carries `_format` across the HTTP wire so clients decode accurately without guessing MIME. */
+export const RESPONSE_FORMAT_HEADER = "x-taser-format";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const TEXT_HEADERS = { "content-type": "text/plain; charset=utf-8" };
 const HTML_HEADERS = { "content-type": "text/html; charset=utf-8" };
 
-/**
- * Carries `_format` across the HTTP boundary. The expando is lost once a response is serialized,
- * and `Content-Type` cannot distinguish a JSON-typed `Blob` from a JSON body or a content-type-less
- * stream from JSON. Mirrored in `@taserjs/client` as `RESPONSE_FORMAT_HEADER`.
- */
-export const RESPONSE_FORMAT_HEADER = "x-taser-format";
+const isJsonValue = (value: unknown): boolean =>
+  isPlainObjectOrArray(value) || typeof value === "number" || typeof value === "boolean";
 
-/** Where every reply helper funnels so `_data`, `_status`, `_format` reach clients. */
-function typedResponse<T, TStatus extends number, TFormat extends ResponseFormat>(
+function classify(data: unknown): { body: BodyInit | null; format: ResponseFormat; json: boolean } {
+  if (data === undefined || data === null) return { body: null, format: "json", json: false };
+  if (isJsonValue(data)) return { body: JSON.stringify(data), format: "json", json: true };
+  if (typeof data === "string") return { body: data, format: "text", json: false };
+  if (data instanceof Blob || data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+    return { body: data as BodyInit, format: "binary", json: false };
+  }
+  if (data instanceof ReadableStream) return { body: data, format: "stream", json: false };
+  return { body: data as BodyInit, format: "text", json: false };
+}
+
+export function stamp<T, TStatus extends number, TFormat extends ResponseFormat>(
+  response: Response,
+  data: T,
+  status: TStatus,
+  format: TFormat,
+): TypedResponse<T, TStatus, TFormat> {
+  const typed = response as TypedResponse<T, TStatus, TFormat>;
+  typed.headers.set(RESPONSE_FORMAT_HEADER, format);
+  (typed as any)._data = data;
+  (typed as any)._status = status;
+  (typed as any)._format = format;
+  return typed;
+}
+
+function buildResponse<T, TStatus extends number, TFormat extends ResponseFormat>(
   body: BodyInit | null,
   init: ResponseInit | undefined,
   defaultStatus: number,
@@ -73,68 +77,31 @@ function typedResponse<T, TStatus extends number, TFormat extends ResponseFormat
   data: T,
   format: TFormat,
 ): TypedResponse<T, TStatus, TFormat> {
-  const status = init?.status ?? defaultStatus;
+  const status = (init?.status ?? defaultStatus) as TStatus;
   const response = new Response(body, {
     ...init,
     status,
     ...(headers !== undefined ? { headers } : {}),
-  }) as TypedResponse<T, TStatus, TFormat>;
-
-  // `Content-Type` alone cannot express every format (a JSON-typed `Blob`, a `pipe()` stream with no
-  // content type), so the format travels as a header the typed client reads back.
-  response.headers.set(RESPONSE_FORMAT_HEADER, format);
-
-  (response as any)._data = data;
-  (response as any)._status = status;
-  (response as any)._format = format;
-
-  return response;
+  });
+  return stamp(response, data, status, format);
 }
 
-/** Auto-detects JSON for plain objects/arrays and JSON scalars, otherwise passes the body through. */
 function createReply<TStatus extends number>(defaultStatus: TStatus) {
   return function <T = unknown, const TInit extends ResponseInit = ResponseInit>(
     data?: T,
     init?: TInit,
   ): TypedResponse<T, ExtractStatus<TStatus, TInit>, FormatOf<T>> {
-    let body: BodyInit | null;
-    let headers: HeadersInit | undefined;
-
-    // `FormatOf<T>` classifies numbers and booleans as JSON, so they must be serialized as JSON to
-    // keep the decoded payload and the stamped `_format` in agreement.
-    const serializedAsJson = isPlainObjectOrArray(data) || isJsonScalar(data);
-
-    if (data === undefined || data === null) {
-      body = null;
-    } else if (serializedAsJson) {
-      body = JSON.stringify(data);
-      headers = withDefaultHeaders(init?.headers, JSON_HEADERS);
-    } else {
-      body = data as BodyInit;
-    }
-
-    const format = inferRuntimeFormat(data, serializedAsJson) as FormatOf<T>;
-
-    return typedResponse<T, ExtractStatus<TStatus, TInit>, FormatOf<T>>(
-      body,
-      init,
-      defaultStatus,
-      headers,
-      data as T,
-      format,
-    );
+    const { body, format, json: isJson } = classify(data);
+    const headers = isJson ? withDefaultHeaders(init?.headers, JSON_HEADERS) : undefined;
+    return buildResponse(body, init, defaultStatus, headers, data as T, format as FormatOf<T>);
   };
 }
 
-/**
- * Creates a JSON TypedResponse defaulting to 200.
- * Always serializes to JSON and sets content-type: application/json; charset=utf-8.
- */
 export function json<T, const TInit extends ResponseInit = ResponseInit>(
   data: T,
   init?: TInit,
 ): TypedResponse<T, ExtractStatus<200, TInit>, "json"> {
-  return typedResponse(
+  return buildResponse(
     JSON.stringify(data),
     init,
     200,
@@ -144,28 +111,21 @@ export function json<T, const TInit extends ResponseInit = ResponseInit>(
   );
 }
 
-/** HTTP 200 with no default headers (auto-detects plain objects/arrays for JSON). */
 export const ok = createReply(200);
-
-/** HTTP 201 with no default headers (auto-detects plain objects/arrays for JSON). */
 export const created = createReply(201);
-
-/** HTTP 202 with no default headers (auto-detects plain objects/arrays for JSON). */
 export const accepted = createReply(202);
 
-/** HTTP 204 with a null body and no default headers. */
 export function noContent<const TInit extends ResponseInit = ResponseInit>(
   init?: TInit,
 ): TypedResponse<null, ExtractStatus<204, TInit>, "json"> {
-  return typedResponse(null, init, 204, undefined, null, "json");
+  return buildResponse(null, init, 204, undefined, null, "json");
 }
 
-/** Creates a plain text TypedResponse. */
 export function text<const TInit extends ResponseInit = ResponseInit>(
   data: string,
   init?: TInit,
 ): TypedResponse<string, ExtractStatus<200, TInit>, "text"> {
-  return typedResponse(
+  return buildResponse(
     data,
     init,
     200,
@@ -175,12 +135,11 @@ export function text<const TInit extends ResponseInit = ResponseInit>(
   );
 }
 
-/** Creates an HTML TypedResponse. */
 export function html<const TInit extends ResponseInit = ResponseInit>(
   data: string,
   init?: TInit,
 ): TypedResponse<string, ExtractStatus<200, TInit>, "html"> {
-  return typedResponse(
+  return buildResponse(
     data,
     init,
     200,
@@ -190,20 +149,14 @@ export function html<const TInit extends ResponseInit = ResponseInit>(
   );
 }
 
-/** Creates a redirect TypedResponse defaulting to 302. */
 export function redirect<const TInit extends ResponseInit = ResponseInit>(
   url: string | URL,
   init?: TInit,
 ): TypedResponse<null, ExtractStatus<302, TInit>, "redirect"> {
   const location = typeof url === "string" ? url : url.toString();
-
-  let headers: HeadersInit = { location };
-  if (init?.headers) {
-    headers = new Headers(init.headers);
-    headers.set("location", location);
-  }
-
-  return typedResponse(null, init, 302, headers, null, "redirect");
+  const headers = new Headers(init?.headers);
+  headers.set("location", location);
+  return buildResponse(null, init, 302, headers, null, "redirect");
 }
 
 export const badRequest = createReply(400);

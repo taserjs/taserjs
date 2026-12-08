@@ -133,17 +133,18 @@ Dynamic segments stay **in place** as `[paramName]` / `[paramName, value]` pairs
 
 A few examples:
 
-| Call                                              | Key                                         |
-| :------------------------------------------------ | :------------------------------------------ |
-| `api.users.$get.queryKey()`                       | `["users", "$get"]`                         |
-| `api.users._id.$get.queryKey({ param: { id } })`  | `["users", ["id", "…"], "$get"]`            |
-| `api.users.$get.queryKey({ query: { page: 1 } })` | `["users", "$get", { query: { page: 1 } }]` |
-| `api.admin.reports.$post.mutationKey` (default)   | `["admin", "reports", "$post"]`             |
+| Call                                              | Key                                           |
+| :------------------------------------------------ | :-------------------------------------------- |
+| `api.users.$get.queryKey()`                       | `["users", "$get"]`                           |
+| `api.users._id.$get.queryKey({ param: { id } })`  | `["users", ["id", "…"], "$get"]`              |
+| `api.users.$get.queryKey({ query: { page: 1 } })` | `["users", "$get", { query: { page: "1" } }]` |
+| `api.admin.reports.$post.mutationKey()` (default) | `["admin", "reports", "$post"]`               |
 
-Four properties matter for correctness:
+Five properties matter for correctness:
 
 - **Object key order is normalised**, so `{ page: 1, sort: "name" }` and `{ sort: "name", page: 1 }` produce the same key.
-- **Empty query facets are dropped**, so `queryKey({ query: {} })` equals `queryKey()`.
+- **Query values are keyed as they reach the URL**, so `{ page: 1 }` and `{ page: "1" }` share a key (both send `?page=1`), while `{ page: null }`, `{ tags: [] }`, and `{ query: {} }` all equal `queryKey()` because the client omits them. `0`, `false`, and `""` are kept, since those do reach the URL.
+- **Path params are keyed in their URL form too**, so `param: { id: 1 }` and `param: { id: "1" }` share one key — both produce `/users/1`.
 - **The verb is part of the key**, so `$get` and `$query` on the same path — two distinct endpoints — never share a cache entry.
 - **Bodies are kept whole**, so `{}`, `[]`, and array positions survive: `[[], 1]` and `[1]` are different keys. An absent body is distinct from `false`, `0`, `null`, and `""`.
 
@@ -167,12 +168,15 @@ api.users.$get.queryKey({}, { scope: [tenantId] });
 TanStack matches by **prefix**, so `key()` returns just the path. Every node has one — the root, branches, and leaves alike:
 
 ```ts
+// No keyPrefix configured:
 api.key(); // []                  — everything
 api.admin.key(); // ["admin"]           — everything under /admin
 api.admin.reports.key(); // ["admin", "reports"]
 api.users.$get.key(); // ["users"]           — same as the leaf's queryKey prefix
 api.users._id.$get.key(); // ["users", ["id"]]  — prefixes every bound id
 ```
+
+With `keyPrefix: ["taser"]`, each of those gains the prefix: `api.users._id.$get.key()` yields `["taser", "users", ["id"]]`.
 
 A dynamic leaf keeps its segment slot, so `["users", ["id"]]` prefixes `["users", ["id", "u1"], "$get"]` — invalidating it clears every bound `id` under `/users/:id`.
 
@@ -185,8 +189,6 @@ await queryClient.invalidateQueries({ queryKey: api.admin.key() });
 // Or a single endpoint's cached variants:
 await queryClient.invalidateQueries({ queryKey: api.users.$get.key() });
 ```
-
-`key()` accepts an optional `{ type }` bag for signature parity with oRPC. It is intentionally ignored: the key is the same either way, so a query key and a mutation key under one path share a single prefix.
 
 ### Mutation Keys (`mutationKey()`)
 
@@ -222,7 +224,37 @@ useQuery({
 
 `TaserQueryError` exposes the raw `response` and the parsed `body` (the `{ errors: [...] }` envelope from a `422`, for example).
 
-A **transport** failure is different: an offline network error, a DNS failure, or an aborted request rejects the returned promise before any `Response` exists, so no `TaserQueryError` is produced. TanStack surfaces those rejections to `onError` unchanged — handle them with `try/catch` (or the retry `error`) when you need to distinguish "server said no" from "never reached the server".
+A **transport** failure is different: an offline network error, a DNS failure, or an aborted request rejects the returned promise before any `Response` exists, so no `TaserQueryError` is produced. TanStack records that rejection on the query and re-throws it only as data — `useQuery` has no per-query `onError` in v5, and a `try/catch` around the hook cannot catch an asynchronous rejection. Read the failure off the returned state:
+
+```tsx
+const { data, error, isError } = useQuery(api.users._id.$get.queryOptions({ param: { id } }));
+
+if (isError) {
+  // `TaserQueryError` means the server answered non-2xx; anything else never reached it.
+  const unreachable = !(error instanceof TaserQueryError);
+}
+```
+
+For one place to handle every failure, use a cache callback or an error boundary instead of per-hook branches:
+
+```ts
+// One handler for the whole cache.
+new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error, query) => {
+      if (error instanceof TaserQueryError) reportServerError(error, query.queryKey);
+      else reportTransportFailure(error);
+    },
+  }),
+});
+```
+
+```tsx
+// Or let a boundary render the failure state:
+useQuery({ ...api.users._id.$get.queryOptions({ param: { id } }), throwOnError: true });
+```
+
+The `retry` callback above runs for both kinds, so `error instanceof TaserQueryError` is the check that separates "the server said no" from "the request never arrived".
 
 <Callout type="warn" title="Response validation is not a production guarantee">
   `.returns()` contracts are enforced by `tsc` everywhere, but the runtime check is hard-disabled
@@ -258,6 +290,15 @@ api.users.$get.queryOptions(
 ```ts title="src/lib/api.ts"
 export const api = createQueryUtils<AppManifest>({ baseUrl: "http://localhost:3000/api" });
 ```
+
+<Callout type="warn" title="Interceptors need an absolute baseUrl">
+  `onRequest` and `onResponse` receive a `Request`, and the client builds it from the final URL. In
+  a server runtime (Node, a Worker, an SSR pass) a relative `baseUrl` such as `"/api"` makes that
+  constructor throw `TypeError: Failed to parse URL`. A plain client without interceptors is
+  unaffected, because it forwards the URL string to `fetch`, which resolves it against the current
+  origin in the browser. Use an absolute `baseUrl` on any client that sets `onRequest` or
+  `onResponse`, including one you decorate with `createQueryUtils({client})`.
+</Callout>
 
 If you keep a relative `baseUrl` (the usual choice behind a proxy or in the browser), resolve it before constructing the `Request`:
 

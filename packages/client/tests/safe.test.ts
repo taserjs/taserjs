@@ -62,6 +62,14 @@ const jsonResponse = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" },
   });
 
+/**
+ * Rebuilds a reply helper's response as a plain `Response`, which drops the `_format` expando a
+ * helper attaches. Only the `x-taser-format` header survives, so these fixtures exercise the
+ * header-based decoding path rather than the in-process expando a real network call never has.
+ */
+const overTheWire = (res: Response): Response =>
+  new Response(res.body, { status: res.status, headers: res.headers });
+
 describe("safe() runtime", () => {
   it("returns data on success", async () => {
     const api = makeClient(() => jsonResponse({ id: "u1", email: "a@b.c" }));
@@ -173,11 +181,14 @@ describe("safe() runtime", () => {
 
   it("honours the transported format over the content type", async () => {
     // A JSON-typed Blob would be decoded as JSON without the format header.
-    const api = makeClient(() => blob(new Blob(['{"a":1}'], { type: "application/json" })));
+    const api = makeClient(() =>
+      overTheWire(blob(new Blob(['{"a":1}'], { type: "application/json" }))),
+    );
     const result = await safe(api.file.$get());
 
     expect(result.isSuccess).toBe(true);
     expect(result.data).toBeInstanceOf(Blob);
+    expect("_format" in result.response).toBe(false);
   });
 
   it("resolves a stream route without waiting for the body to finish", async () => {
@@ -187,21 +198,22 @@ describe("safe() runtime", () => {
         // Left open on purpose: reading it as JSON would never resolve.
       },
     });
-    const api = makeClient(() => pipe(stream));
+    const api = makeClient(() => overTheWire(pipe(stream)));
 
     const result = await safe(api.stream.$get());
 
     expect(result.isSuccess).toBe(true);
     expect(result.data).toBe(stream);
+    expect("_format" in result.response).toBe(false);
   });
 
   it("decodes empty ok() and binary ok() responses according to their stamped format", async () => {
-    const emptyApi = makeClient(() => ok());
+    const emptyApi = makeClient(() => overTheWire(ok()));
     const emptyResult = await safe(emptyApi.plain.$get());
     expect(emptyResult.isSuccess).toBe(true);
     expect(emptyResult.data).toBeUndefined();
 
-    const binaryApi = makeClient(() => ok(new Uint8Array([1, 2, 3])));
+    const binaryApi = makeClient(() => overTheWire(ok(new Uint8Array([1, 2, 3]))));
     const binaryResult = await safe(binaryApi.file.$get());
     expect(binaryResult.isSuccess).toBe(true);
     expect(binaryResult.data).toBeInstanceOf(Blob);

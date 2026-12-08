@@ -13,6 +13,8 @@ const manifest = {
     "/users/:id": { GET: {} },
     "/files/*": { GET: {} },
     "/search": { GET: {}, QUERY: {} },
+    // Reached as `$.$well_known.jwks.$get`: a `$`-prefixed alias, not a method.
+    "/.well-known/jwks": { GET: {} },
   },
 } as const;
 
@@ -61,7 +63,8 @@ describe("buildQueryKey", () => {
 
   it("keeps dynamic segments in place and appends extra params in sorted order", () => {
     const key = buildQueryKey(["users", "_id"], { param: { zeta: 1, id: "u1" } });
-    expect(key).toEqual(["users", ["id", "u1"], ["zeta", 1]]);
+    // Param values key as their URL form, so `1` and `"1"` share one entry.
+    expect(key).toEqual(["users", ["id", "u1"], ["zeta", "1"]]);
   });
 
   it("keeps the splat segment in place with its bound value", () => {
@@ -126,6 +129,80 @@ describe("buildQueryKey", () => {
       { body: { a: 2, b: 1 } },
     ]);
   });
+
+  it("keys the query facet as the client serializes it", () => {
+    const withoutQuery = buildQueryKey(["search"]);
+
+    // `buildSearchParams` skips these, so they must key like an omitted query.
+    expect(buildQueryKey(["search"], { query: {} })).toEqual(withoutQuery);
+    expect(buildQueryKey(["search"], { query: { page: undefined } })).toEqual(withoutQuery);
+    expect(buildQueryKey(["search"], { query: { page: null } })).toEqual(withoutQuery);
+    expect(buildQueryKey(["search"], { query: { tags: [] } })).toEqual(withoutQuery);
+
+    // These do reach the URL (`?page=0`, `?flag=false`, `?q=`), so they must not collapse.
+    for (const query of [{ page: 0 }, { flag: false }, { q: "" }]) {
+      expect(buildQueryKey(["search"], { query })).not.toEqual(withoutQuery);
+    }
+  });
+
+  it("treats values the URL cannot distinguish as one key", () => {
+    // Both serialize to `?page=1`; keying them apart caused needless cache misses.
+    expect(buildQueryKey(["search"], { query: { page: 1 } })).toEqual(
+      buildQueryKey(["search"], { query: { page: "1" } }),
+    );
+
+    // A Date becomes its ISO string, matching what is sent.
+    const when = new Date("2024-01-01T00:00:00.000Z");
+    expect(buildQueryKey(["search"], { query: { since: when } })).toEqual(
+      buildQueryKey(["search"], { query: { since: when.toISOString() } }),
+    );
+  });
+
+  it("never disagrees with the URL the client actually sends", async () => {
+    // The strongest statement of the contract: two inputs share a cache key exactly when they
+    // produce the same request URL. Anything else is either a collision or a needless miss.
+    const inputs: Record<string, unknown>[] = [
+      { query: { page: 1 } },
+      { query: { page: "1" } },
+      { query: { page: null } },
+      { query: { page: undefined } },
+      { query: {} },
+      { query: { tags: [] } },
+      { query: { tags: ["a"] } },
+      { query: { flag: false } },
+      { query: { q: "" } },
+      { query: { obj: {} } },
+      {},
+    ];
+
+    // Each input gets its own client and capture, so the requests are independent and can run
+    // concurrently.
+    const rows = await Promise.all(
+      inputs.map(async (input) => {
+        const { client, captured } = makeClient(() => jsonOk({}));
+        const $ = createQueryUtils({ client });
+        await $.search.$get(input);
+        return {
+          input: JSON.stringify(input),
+          key: JSON.stringify(buildQueryKey(["search"], input, "$get")),
+          url: captured[0]?.url ?? "",
+        };
+      }),
+    );
+
+    const mismatches: string[] = [];
+    for (const a of rows) {
+      for (const b of rows) {
+        if ((a.url === b.url) !== (a.key === b.key)) {
+          mismatches.push(
+            `sameUrl=${a.url === b.url} sameKey=${a.key === b.key}: ${a.input} vs ${b.input}`,
+          );
+        }
+      }
+    }
+
+    expect(mismatches).toEqual([]);
+  });
 });
 
 describe("createQueryUtils", () => {
@@ -136,7 +213,7 @@ describe("createQueryUtils", () => {
     expect($.users.$get.queryKey({ query: { page: 1 } })).toEqual([
       "users",
       "$get",
-      { query: { page: 1 } },
+      { query: { page: "1" } },
     ]);
     expect(typeof $.users.$get.queryOptions).toBe("function");
   });
@@ -146,7 +223,9 @@ describe("createQueryUtils", () => {
     const $ = createQueryUtils({ client });
 
     const leaf = $.users.$post as unknown as Record<string, unknown>;
+    expect(leaf.queryKey).toBeUndefined();
     expect(leaf.queryOptions).toBeUndefined();
+    expect(typeof leaf.mutationKey).toBe("function");
     expect(typeof leaf.mutationOptions).toBe("function");
   });
 
@@ -259,6 +338,34 @@ describe("createQueryUtils", () => {
 
     expect($.users._id).toBeDefined();
     expect(($.users as unknown as Record<string, unknown>).then).toBeUndefined();
+  });
+
+  it("treats a `$` alias such as $well_known as a branch, not a method leaf", async () => {
+    const { client, captured } = makeClient(() => jsonOk({ keys: [] }));
+    const $ = createQueryUtils({ client });
+
+    // `$.$well_known` is the proxy alias for `/.well-known`; stopping there returned a decorated
+    // callable, so the query helpers never resolved.
+    const options = $.$well_known.jwks.$get.queryOptions();
+
+    expect($.$well_known.jwks.$get.queryKey()).toEqual([".well-known", "jwks", "$get"]);
+    await expect(options.queryFn({})).resolves.toEqual({ keys: [] });
+    expect(captured[0]?.url).toBe("http://api.test/.well-known/jwks");
+  });
+
+  it("resolves an empty success to null so TanStack does not reject it", async () => {
+    const { client } = makeClient(() => new Response(null, { status: 204 }));
+    const $ = createQueryUtils({ client });
+
+    // TanStack throws "Query data cannot be undefined"; a bodyless success must not reach it.
+    await expect($.search.$get.queryOptions().queryFn({})).resolves.toBeNull();
+  });
+
+  it("leaves mutation results untouched when they are empty", async () => {
+    const { client } = makeClient(() => new Response(null, { status: 204 }));
+    const $ = createQueryUtils({ client });
+
+    await expect($.users.$post.mutationOptions().mutationFn({}, {})).resolves.toBeUndefined();
   });
 
   it("keeps node identity stable across accesses", () => {

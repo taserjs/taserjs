@@ -42,13 +42,8 @@ export type CreateClientOptions = {
   onResponse?: (res: Response, req: Request) => Response | Promise<Response | void> | void;
 };
 
-/** Wire formats the client narrows on; mirrors the reply helpers' `_format`. */
 export type ClientResponseFormat = "json" | "text" | "html" | "binary" | "stream" | "redirect";
 
-/**
- * A `Response` narrowed by format, the way Hono's `hc` does.
- * `_data` / `_format` are type-level carriers so `safe()` can recover the payload.
- */
 export type ClientResponse<TJson = unknown, TFormat extends ClientResponseFormat = "json"> = Omit<
   Response,
   "json" | "text"
@@ -56,7 +51,9 @@ export type ClientResponse<TJson = unknown, TFormat extends ClientResponseFormat
   readonly _data?: TJson;
   readonly _format?: TFormat;
   json: TFormat extends "json" ? () => Promise<TJson> : never;
-  text(): TFormat extends "text" | "html" ? Promise<TJson & string> : Promise<string>;
+  text(): TFormat extends "text" | "html"
+    ? Promise<TJson extends string ? TJson : string>
+    : Promise<string>;
 };
 
 type RequiredKeys<T> = {
@@ -91,7 +88,6 @@ type ExtractSingleHandlerData<T> = T extends {
             : D
         : unknown;
 
-/** A `.returns()` contract is JSON; otherwise the format comes from the 2xx reply helper. */
 type ExtractSingleHandlerFormat<T> = T extends {
   readonly _format?: infer F;
   readonly _status?: infer S;
@@ -143,15 +139,7 @@ export type InferredJsonOutput<Route> = [ExtractReturnsSuccess<RouteReturns<Rout
   ? ExtractHandlerData<RouteHandlerReturn<Route>>
   : ExtractReturnsSuccess<RouteReturns<Route>>;
 
-/**
- * The wire format inferred for a route: `.returns()` is always JSON, otherwise
- * it comes from the reply helper (`text()`, `blob()`, `sse()`, …).
- */
-export type InferredResponseFormat<Route> = [ExtractReturnsSuccess<RouteReturns<Route>>] extends [
-  never,
-]
-  ? ExtractHandlerFormat<RouteHandlerReturn<Route>>
-  : "json";
+export type InferredResponseFormat<Route> = ExtractHandlerFormat<RouteHandlerReturn<Route>>;
 
 type RouteParamsIn<Route> = Route extends {
   readonly $Infer?: { readonly ParamsIn?: infer P };
@@ -338,10 +326,6 @@ export type Client<TApp = never> = [TApp] extends [never]
         : Record<string, any>
     : Record<string, any>;
 
-/**
- * Format-agnostic method shape. `ClientResponse` defaults to `"json"`, so a `text()` or `blob()`
- * route would fail these checks unless the format slot is widened.
- */
 type AnyClientResponse = ClientResponse<any, ClientResponseFormat>;
 
 export type InferRequestType<T> = T extends (

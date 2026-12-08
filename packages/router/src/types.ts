@@ -1,5 +1,5 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import type { BodyMode, TypedResponse, ValidationFacet } from "@taserjs/utils";
+import type { BodyMode, ResponseFormat, TypedResponse, ValidationFacet } from "@taserjs/utils";
 import type { RequestHeader } from "hono/utils/headers";
 
 export type { BodyMode, ValidationFacet, RequestHeader };
@@ -739,7 +739,8 @@ export type InferReturnsResponse<TReturns> = [TReturns] extends [undefined]
           TReturns[K] extends StandardSchemaV1
             ? StandardSchemaV1.InferOutput<TReturns[K]>
             : unknown,
-          K
+          K,
+          ResponseFormat
         >;
       }[keyof TReturns & number];
 

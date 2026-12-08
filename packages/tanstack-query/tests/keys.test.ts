@@ -75,11 +75,10 @@ describe("key()", () => {
     expect($.key()).toEqual(["taser"]);
   });
 
-  it("ignores the options bag (oRPC accepts one for symmetry)", () => {
+  it("keeps a stable function reference on branches", () => {
     const $ = createQueryUtils({ client: makeClient() });
 
-    expect($.users.key({ type: "query" })).toEqual(["users"]);
-    expect($.users.key({ type: "mutation" })).toEqual(["users"]);
+    expect($.users.key).toBe($.users.key);
   });
 });
 

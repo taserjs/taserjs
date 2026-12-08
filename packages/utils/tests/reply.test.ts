@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
   accepted,
@@ -20,6 +20,8 @@ import {
   tooManyRequests,
   unauthorized,
   unprocessable,
+  type FormatOf,
+  type ResponseFormat,
 } from "../src/reply.js";
 
 describe("@taserjs/utils reply helpers", () => {
@@ -104,6 +106,56 @@ describe("@taserjs/utils reply helpers", () => {
     expect(html("<p>x</p>").headers.get(RESPONSE_FORMAT_HEADER)).toBe("html");
     expect(noContent().headers.get(RESPONSE_FORMAT_HEADER)).toBe("json");
     expect(redirect("/to").headers.get(RESPONSE_FORMAT_HEADER)).toBe("redirect");
+  });
+
+  it("stamps pass-through form bodies as text, matching what Response sends", () => {
+    // Neither is JSON on the wire, so declaring them JSON made the payload type lie.
+    const params = ok(new URLSearchParams({ q: "x" }));
+    expect(params._format).toBe("text");
+    expect(params.headers.get(RESPONSE_FORMAT_HEADER)).toBe("text");
+    expect(params.headers.get("content-type")).toContain("application/x-www-form-urlencoded");
+
+    const form = new FormData();
+    form.append("a", "1");
+    const multipart = ok(form);
+    expect(multipart._format).toBe("text");
+    expect(multipart.headers.get(RESPONSE_FORMAT_HEADER)).toBe("text");
+    expect(multipart.headers.get("content-type")).toContain("multipart/form-data");
+  });
+
+  it("agrees with FormatOf for every input shape", () => {
+    // `FormatOf<T>` is the type-level mirror of the runtime classifier. If the two drift, a route's
+    // declared format stops matching what `safe()` decodes, so pin them together for each shape.
+    const cases: [unknown, ResponseFormat][] = [
+      [{ a: 1 }, "json"],
+      [[1, 2], "json"],
+      [42, "json"],
+      [true, "json"],
+      ["hello", "text"],
+      [new URLSearchParams({ q: "x" }), "text"],
+      [new Blob(["x"]), "binary"],
+      [new Uint8Array([1]), "binary"],
+      [new ArrayBuffer(2), "binary"],
+      [new ReadableStream(), "stream"],
+    ];
+
+    for (const [value, expected] of cases) {
+      const res = ok(value as never);
+      expect(res._format).toBe(expected);
+      expect(res.headers.get(RESPONSE_FORMAT_HEADER)).toBe(expected);
+    }
+
+    // The type-level half, asserted per shape so a union cannot mask a mistake.
+    expectTypeOf<FormatOf<{ a: number }>>().toEqualTypeOf<"json">();
+    expectTypeOf<FormatOf<number[]>>().toEqualTypeOf<"json">();
+    expectTypeOf<FormatOf<number>>().toEqualTypeOf<"json">();
+    expectTypeOf<FormatOf<boolean>>().toEqualTypeOf<"json">();
+    expectTypeOf<FormatOf<string>>().toEqualTypeOf<"text">();
+    expectTypeOf<FormatOf<URLSearchParams>>().toEqualTypeOf<"text">();
+    expectTypeOf<FormatOf<Blob>>().toEqualTypeOf<"binary">();
+    expectTypeOf<FormatOf<Uint8Array>>().toEqualTypeOf<"binary">();
+    expectTypeOf<FormatOf<ArrayBuffer>>().toEqualTypeOf<"binary">();
+    expectTypeOf<FormatOf<ReadableStream>>().toEqualTypeOf<"stream">();
   });
 
   it("creates created response defaulting to 201 with headers and auto-detection", async () => {

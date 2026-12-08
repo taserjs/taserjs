@@ -40,6 +40,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./internal": {
+      "import": {
+        "types": "./dist/url.d.ts",
+        "default": "./dist/url.js"
+      },
+      "require": {
+        "types": "./dist/url.d.cts",
+        "default": "./dist/url.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {

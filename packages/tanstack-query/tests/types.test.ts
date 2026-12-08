@@ -1,7 +1,12 @@
 import { createClient, type ClientResponse, type InferRequestType } from "@taserjs/client";
 import { describe, expectTypeOf, it } from "vitest";
 
-import { createQueryUtils, type AdapterOutput, type TaserQueryOptions } from "../src/index.js";
+import {
+  createQueryUtils,
+  type AdapterOutput,
+  type AdapterQueryOutput,
+  type TaserQueryOptions,
+} from "../src/index.js";
 import type { AppManifest } from "./fixture/routes.gen.js";
 
 const api = createClient<AppManifest>({ baseUrl: "http://api.test" });
@@ -60,6 +65,18 @@ describe("queryOptions payloads", () => {
     expectTypeOf<AdapterOutput<BufferMethod>>().toEqualTypeOf<Blob>();
     expectTypeOf<AdapterOutput<EmptyMethod>>().toEqualTypeOf<null | undefined>();
     expectTypeOf<AdapterOutput<RedirectMethod>>().toEqualTypeOf<undefined>();
+  });
+
+  it("widens only empty query payloads to null", () => {
+    type PlainMethod = () => Promise<ClientResponse<{ ok: boolean }, "json">>;
+    type EmptyMethod = () => Promise<ClientResponse<null, "json">>;
+
+    // TanStack rejects `undefined` query data, so an empty success resolves `null`…
+    expectTypeOf<AdapterQueryOutput<EmptyMethod>>().toEqualTypeOf<null>();
+    // …while an ordinary payload keeps its exact type.
+    expectTypeOf<AdapterQueryOutput<PlainMethod>>().toEqualTypeOf<{ ok: boolean }>();
+    // Mutations are untouched: they still surface the raw decoded value.
+    expectTypeOf<AdapterOutput<EmptyMethod>>().toEqualTypeOf<null | undefined>();
   });
 
   it("carries payloads through dynamic segments", () => {
@@ -130,10 +147,6 @@ describe("key() typing", () => {
 
   it("returns a readonly key", () => {
     expectTypeOf($.users.key()).toEqualTypeOf<readonly unknown[]>();
-  });
-
-  it("accepts the oRPC-shaped options bag", () => {
-    expectTypeOf($.users.key).toBeCallableWith({ type: "query" });
   });
 });
 
