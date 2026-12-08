@@ -128,6 +128,14 @@ describe("@taserjs/utils stream helpers", () => {
       expect(res.headers.get("x-accel-buffering")).toBe("no");
     });
 
+    it("honours an explicit status and reports it in the typed response", () => {
+      const res = sse((stream) => stream.close(), { status: 201 });
+
+      expect(res.status).toBe(201);
+      expect(res._status).toBe(201);
+      expect(res._format).toBe("stream");
+    });
+
     it("streams events and auto-closes when callback finishes", async () => {
       const res = sse(async (stream) => {
         await stream.write({ event: "greeting", data: "hello" });

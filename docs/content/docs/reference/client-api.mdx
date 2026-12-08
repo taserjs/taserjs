@@ -157,13 +157,52 @@ URL paths are accessed through property chaining on the client:
 
 ## Response & Type Inference
 
-Every client endpoint returns a `ClientResponse<TJson>`, which extends Web `Response` with a typed `json()` method:
+Every client endpoint returns a `ClientResponse<TJson, TFormat>`, which extends Web `Response` and narrows its body accessors by the route's wire format — the same idea as Hono's `hc`:
 
 ```ts
-export type ClientResponse<TJson = unknown> = Omit<Response, "json"> & {
-  json(): Promise<TJson>;
+export type ClientResponse<TJson = unknown, TFormat extends ClientResponseFormat = "json"> = Omit<
+  Response,
+  "json" | "text"
+> & {
+  readonly _data?: TJson;
+  readonly _format?: TFormat;
+  json: TFormat extends "json" ? () => Promise<TJson> : never;
+  text(): TFormat extends "text" | "html"
+    ? Promise<TJson extends string ? TJson : string>
+    : Promise<string>;
 };
 ```
+
+`json` is a conditional _property_, not a method: on a non-JSON route the accessor itself is `never`, so `res.json` is uncallable and `tsc` rejects the call.
+
+`TFormat` follows the reply helper the handler returned:
+
+| Handler returns                                     | `TFormat`               | `json()`         | `text()`          |
+| :-------------------------------------------------- | :---------------------- | :--------------- | :---------------- |
+| `json(…)`                                           | `"json"`                | `Promise<TJson>` | `Promise<string>` |
+| `ok(…)`, `created(…)`, `accepted(…)`, error helpers | input-dependent (below) | conditional      | conditional       |
+| `text()`                                            | `"text"`                | `never`          | `Promise<string>` |
+| `html()`                                            | `"html"`                | `never`          | `Promise<string>` |
+| `blob()`, `buffer()`                                | `"binary"`              | `never`          | `Promise<string>` |
+| `pipe()`, `sse()`                                   | `"stream"`              | `never`          | `Promise<string>` |
+| `redirect()`                                        | `"redirect"`            | `never`          | `Promise<string>` |
+| `noContent()`                                       | `"json"`                | `Promise<null>`  | `Promise<string>` |
+| `.returns({ 200: schema })`                         | from the reply helper   | —                | —                 |
+
+`json()` always serializes its argument as JSON. The `ok()` family is **input-dependent**, because it passes non-plain values straight through to `Response`:
+
+| `ok(…)` input                            | `TFormat`  | Wire body                                |
+| :--------------------------------------- | :--------- | :--------------------------------------- |
+| plain object, array, `number`, `boolean` | `"json"`   | JSON                                     |
+| `string`                                 | `"text"`   | `text/plain`                             |
+| `URLSearchParams`, `FormData`            | `"text"`   | `form-urlencoded`, `multipart/form-data` |
+| `Blob`, `ArrayBuffer`, `ArrayBufferView` | `"binary"` | the bytes themselves                     |
+| `ReadableStream`                         | `"stream"` | the stream                               |
+| nothing, or `null`                       | `"json"`   | empty                                    |
+
+A `never` accessor is a compile error if you call it, so `await res.json()` on a `blob()` route fails the build instead of parsing bytes as JSON. Read binary routes with `res.blob()` / `res.arrayBuffer()` / `res.body`.
+
+`.returns()` supplies the **payload** type from its schemas; it does not force the wire format. A route that declares `.returns({ 200: stringSchema })` may still answer with `text()`, and `TFormat` follows that helper.
 
 ### Type Resolution Precedence
 
@@ -172,6 +211,36 @@ export type ClientResponse<TJson = unknown> = Omit<Response, "json"> & {
 1. **Handler inference (default)**: When `.returns()` is omitted, `TJson` is the union of successful `ReplyOf<Status, Body>` types (`200`–`226`) from handler reply helpers (`json()`, `ok()`, `created()`, etc.).
 2. **`returns[status]` override**: If the route declares `.returns()` with at least one successful status key, `TJson` is the union of those schemas' output types instead of handler inference. Every success status counts, not just `200` — `.returns({ 201: schema })` overrides `TJson` on a `created()` route, and `.returns({ 200: A, 201: B })` yields `A | B`. Error-only maps such as `.returns({ 404: schema })` declare no success status, so `TJson` stays on handler inference.
 3. **Fallback**: `unknown` if neither source is available.
+
+### `safe()` — Value-Based Error Handling
+
+The client never throws on `4xx`/`5xx`; it resolves a `Response` for every status. `safe()` turns the resulting `if (!res.ok)` ladder into one discriminated value:
+
+```ts
+import { safe } from "@taserjs/client";
+
+const result = await safe(api.users._id.$get({ param: { id } }));
+
+if (result.isSuccess) {
+  result.data.email; // typed from the handler or .returns()
+} else {
+  result.status; // number
+  result.error; // parsed JSON body, or undefined when the body is not JSON
+}
+```
+
+`safe()` also reads the status **once**, so `result.status` is stable for logging and retry decisions. Decoding follows the route's format:
+
+| Route format        | `data` on success                  | Empty body yields           |
+| :------------------ | :--------------------------------- | :-------------------------- |
+| `"json"`            | the parsed payload                 | `undefined`                 |
+| `"text"` / `"html"` | a string                           | `""` (an empty string)      |
+| `"binary"`          | a `Blob`                           | a `Blob` of size `0`        |
+| `"stream"`          | `response.body` (`ReadableStream`) | the (already-closed) stream |
+
+So `undefined` is the empty-data signal for **JSON** routes only — a `204`, `noContent()`, or an empty JSON body. An empty `text()` reply is `""` and an empty `blob()` reply is an empty `Blob`, so do not treat `undefined` as the empty case for those formats.
+
+Note the difference from oRPC's `safe()`: there is no `isDefined` discriminant, because Taser.js describes errors as **status codes** on `.returns()` rather than separate error definitions. `status` carries that distinction. A transport failure (offline, abort, DNS) still rejects, so keep `try/catch` for network errors.
 
 ---
 
@@ -186,18 +255,25 @@ import type {
   ClientMethods,
   ClientRequestOptions,
   ClientResponse,
+  ClientResponseFormat,
   CreateClientOptions,
   FormBody,
   FormBodyField,
   FormBodyInput,
   InferRequestType,
+  InferResponseFormat,
   InferResponseType,
   InferRoutes,
   InferSchemaInput,
   InferSchemaOutput,
   InferredJsonOutput,
+  InferredResponseFormat,
+  SafeData,
+  SafeFailure,
+  SafeResult,
+  SafeSuccess,
   SuccessStatusCode,
 } from "@taserjs/client";
 
-import { createClient, formBody } from "@taserjs/client";
+import { createClient, formBody, safe } from "@taserjs/client";
 ```

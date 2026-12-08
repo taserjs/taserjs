@@ -213,15 +213,16 @@ LLM-friendly docs: [`/llms.txt`](https://taserjs.dev/llms.txt) · [`/llms-full.t
 
 ## Packages
 
-| Package                                                              | Purpose                                                                                       |
-| :------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
-| [`@taserjs/router`](https://www.npmjs.com/package/@taserjs/router)   | Route & layout builders (`t`), scoped `middleware()`, `defineTaser()`, reply & stream helpers |
-| [`@taserjs/runtime`](https://www.npmjs.com/package/@taserjs/runtime) | Hono-backed request execution engine (`createTaserApp()`)                                     |
-| [`@taserjs/client`](https://www.npmjs.com/package/@taserjs/client)   | Lightweight typed proxy client inferred from `AppManifest`                                    |
-| [`@taserjs/plugin`](https://www.npmjs.com/package/@taserjs/plugin)   | Bundler plugins for Vite, Next.js, Nitro, Webpack, Rspack, Rollup, Rolldown, and Esbuild      |
-| [`@taserjs/cli`](https://www.npmjs.com/package/@taserjs/cli)         | Route scaffolding and standalone `taser generate` for CI/typechecking                         |
-| [`@taserjs/utils`](https://www.npmjs.com/package/@taserjs/utils)     | Shared primitives, reply helpers, and Standard Schema validation utilities                    |
-| [`create-taserjs`](https://www.npmjs.com/package/create-taserjs)     | Interactive project scaffolding CLI                                                           |
+| Package                                                                            | Purpose                                                                                       |
+| :--------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| [`@taserjs/router`](https://www.npmjs.com/package/@taserjs/router)                 | Route & layout builders (`t`), scoped `middleware()`, `defineTaser()`, reply & stream helpers |
+| [`@taserjs/runtime`](https://www.npmjs.com/package/@taserjs/runtime)               | Hono-backed request execution engine (`createTaserApp()`)                                     |
+| [`@taserjs/client`](https://www.npmjs.com/package/@taserjs/client)                 | Lightweight typed proxy client inferred from `AppManifest`                                    |
+| [`@taserjs/tanstack-query`](https://www.npmjs.com/package/@taserjs/tanstack-query) | TanStack Query adapter: inferred `queryKey`, `queryOptions`, and `mutationOptions`            |
+| [`@taserjs/plugin`](https://www.npmjs.com/package/@taserjs/plugin)                 | Bundler plugins for Vite, Next.js, Nitro, Webpack, Rspack, Rollup, Rolldown, and Esbuild      |
+| [`@taserjs/cli`](https://www.npmjs.com/package/@taserjs/cli)                       | Route scaffolding and standalone `taser generate` for CI/typechecking                         |
+| [`@taserjs/utils`](https://www.npmjs.com/package/@taserjs/utils)                   | Shared primitives, reply helpers, and Standard Schema validation utilities                    |
+| [`create-taserjs`](https://www.npmjs.com/package/create-taserjs)                   | Interactive project scaffolding CLI                                                           |
 
 ---
 

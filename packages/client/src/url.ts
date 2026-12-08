@@ -8,18 +8,13 @@ export function clientMethodToHttp(method: string): string {
   return CLIENT_TO_HTTP[method as ClientMethodKey] ?? method.replace(/^\$/, "").toUpperCase();
 }
 
+export function isDynamicSegment(segment: string): boolean {
+  return segment === "*" || segment.startsWith(":") || segment.startsWith("_");
+}
+
 export function decodeClientSegment(segment: string): string {
-  if (
-    segment === "_splat" ||
-    segment === "*" ||
-    segment.startsWith(":") ||
-    segment.startsWith("_")
-  ) {
-    return segment;
-  }
-  if (segment.startsWith("$")) {
-    return `.${segment.slice(1).replaceAll("_", "-")}`;
-  }
+  if (isDynamicSegment(segment)) return segment;
+  if (segment.startsWith("$")) return `.${segment.slice(1).replaceAll("_", "-")}`;
   return segment.replaceAll("_", "-");
 }
 
@@ -27,68 +22,63 @@ export function joinUrl(baseUrl: string, segments: string[]): string {
   const base = baseUrl.replace(/\/+$/, "");
   const path = segments
     .flatMap((s) => s.split("/"))
-    .filter((s) => s.length > 0)
+    .filter(Boolean)
     .join("/");
-
-  // An empty result would be a request to the current page, so fall back to the root.
-  return `${base}${path === "" ? "" : `/${path}`}` || "/";
+  return `${base}${path ? `/${path}` : ""}` || "/";
 }
 
 export function applyPathParams(
   segments: string[],
   param: Record<string, unknown> | undefined,
 ): string[] {
-  const flattened = segments.flatMap((s) => s.split("/")).filter((s) => s.length > 0);
+  return segments
+    .flatMap((s) => s.split("/"))
+    .filter(Boolean)
+    .map((segment) => {
+      if (!isDynamicSegment(segment)) return decodeClientSegment(segment);
 
-  return flattened.map((segment) => {
-    if (segment === "_splat" || segment === "*") {
-      const val = param?._splat ?? param?.["*"];
-      if (val === undefined || val === null) {
-        throw new Error('Missing path param "_splat"');
-      }
+      const isSplat = segment === "_splat" || segment === "*";
+      const name = isSplat ? "_splat" : segment.slice(1);
+      const val = isSplat ? (param?._splat ?? param?.["*"]) : param?.[name];
+      if (val === undefined || val === null) throw new Error(`Missing path param "${name}"`);
       return encodeURIComponent(String(val));
+    });
+}
+
+const serializeQueryValue = (value: unknown): string =>
+  value instanceof Date ? value.toISOString() : String(value);
+
+export function buildQueryEntries(
+  query: Record<string, unknown> | undefined,
+): [string, string | string[]][] {
+  if (!query) return [];
+
+  const entries: [string, string | string[]][] = [];
+  for (const [key, val] of Object.entries(query)) {
+    if (val === undefined || val === null) continue;
+
+    if (Array.isArray(val)) {
+      const items = val.filter((v) => v !== undefined && v !== null).map(serializeQueryValue);
+      if (items.length > 0) entries.push([key, items]);
+      continue;
     }
-    if (segment.startsWith("_") || segment.startsWith(":")) {
-      const name = segment.slice(1);
-      const val = param?.[name];
-      if (val === undefined || val === null) {
-        throw new Error(`Missing path param "${name}"`);
-      }
-      return encodeURIComponent(String(val));
-    }
-    return decodeClientSegment(segment);
-  });
+
+    entries.push([key, serializeQueryValue(val)]);
+  }
+  return entries;
 }
 
 export function buildSearchParams(query: Record<string, unknown> | undefined): string {
-  if (!query) {
-    return "";
-  }
-
   const params = new URLSearchParams();
-  for (const key of Object.keys(query)) {
-    const val = query[key];
-    if (val === undefined || val === null) {
-      continue;
-    }
-    if (Array.isArray(val)) {
-      for (const item of val) {
-        if (item === undefined || item === null) continue;
-        if (item instanceof Date) {
-          params.append(key, item.toISOString());
-        } else {
-          params.append(key, String(item));
-        }
-      }
-    } else if (val instanceof Date) {
-      params.set(key, val.toISOString());
+  for (const [key, value] of buildQueryEntries(query)) {
+    if (Array.isArray(value)) {
+      for (const item of value) params.append(key, item);
     } else {
-      params.set(key, String(val));
+      params.set(key, value);
     }
   }
-
   const serialized = params.toString();
-  return serialized.length > 0 ? `?${serialized}` : "";
+  return serialized ? `?${serialized}` : "";
 }
 
 export type HeaderValue =
@@ -98,40 +88,12 @@ export type HeaderValue =
 export function resolveHeaders(
   ...sources: Array<HeaderValue | undefined>
 ): Promise<Record<string, string>> | Record<string, string> {
-  let hasFn = false;
-  for (const s of sources) {
-    if (typeof s === "function") {
-      hasFn = true;
-      break;
-    }
+  const merge = (list: Array<Record<string, string> | undefined>) =>
+    Object.assign({}, ...list.filter((s): s is Record<string, string> => Boolean(s)));
+
+  if (!sources.some((s) => typeof s === "function")) {
+    return merge(sources as Array<Record<string, string> | undefined>);
   }
 
-  if (!hasFn) {
-    const result: Record<string, string> = {};
-    for (const source of sources) {
-      if (source && typeof source === "object") {
-        Object.assign(result, source);
-      }
-    }
-    return result;
-  }
-
-  return (async () => {
-    const resolvedSources = await Promise.all(
-      sources.map(async (source) => {
-        if (!source) return undefined;
-        if (typeof source === "function") {
-          return source();
-        }
-        return source;
-      }),
-    );
-    const result: Record<string, string> = {};
-    for (const resolved of resolvedSources) {
-      if (resolved && typeof resolved === "object") {
-        Object.assign(result, resolved);
-      }
-    }
-    return result;
-  })();
+  return Promise.all(sources.map(async (s) => (typeof s === "function" ? s() : s))).then(merge);
 }

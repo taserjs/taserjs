@@ -80,6 +80,23 @@ describe("First-Party Typed Middlewares Suite", () => {
 
       expect(res.status).toBe(200);
       expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+      expect(res.headers.get("Access-Control-Expose-Headers")).toContain("x-taser-format");
+    });
+
+    it("preserves custom exposeHeaders while exposing x-taser-format", async () => {
+      const mw = cors({ origin: "https://app.taserjs.dev", exposeHeaders: ["X-Request-Id"] });
+      const req = createDummyRequest("http://localhost/api/data", {
+        headers: { Origin: "https://app.taserjs.dev" },
+      });
+
+      const res = await mw.handler(
+        { req, ctx: {} },
+        createNext(async () => new Response("ok")),
+      );
+
+      const exposed = res.headers.get("Access-Control-Expose-Headers") ?? "";
+      expect(exposed).toContain("X-Request-Id");
+      expect(exposed).toContain("x-taser-format");
     });
   });
 

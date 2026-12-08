@@ -1,4 +1,4 @@
-import { ArrowRight, FileText, Layers, MessageSquarePlus, Waypoints } from "lucide-react";
+import { ArrowRight, FileText, Layers, MessageSquarePlus } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
@@ -30,17 +30,6 @@ const roadmapItems: RoadmapItem[] = [
       "No CLI command emits an OpenAPI document yet. The typed client needs none, but non-TypeScript consumers do.",
     workaround:
       ".returns() already holds the schemas — export them yourself, or generate a spec from AppManifest while this lands.",
-  },
-  {
-    id: "tanstack-query",
-    title: "TanStack Query adapter",
-    status: "planned",
-    icon: <Waypoints className="size-5" />,
-    iconTone: "sky",
-    today:
-      "No @taserjs/tanstack-query package yet, so queryKey and queryOptions are written by hand.",
-    workaround:
-      "createClient and InferResponseType work with useQuery today — see the typed client guide for the pattern.",
   },
   {
     id: "inertia",
@@ -94,7 +83,7 @@ export function RoadmapSection() {
               What is <SectionAccent>next</SectionAccent>
             </>
           }
-          description="Three things are not built yet. Here they are, with what works today in the meantime."
+          description="Two things are not built yet. Here they are, with what works today in the meantime."
         />
 
         <div className="landing-animate-in landing-delay-2 mx-auto grid max-w-5xl grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

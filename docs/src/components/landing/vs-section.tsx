@@ -67,11 +67,11 @@ const ROWS: Row[] = [
   },
   {
     label: "Ships with a TanStack Query adapter",
-    taser: "no",
+    taser: "yes",
     trpc: "yes",
     orpc: "yes",
     hono: "no",
-    note: "Roadmap.",
+    note: "@taserjs/tanstack-query infers keys, queries, and mutations from AppManifest.",
   },
   {
     label: "Batches requests out of the box",

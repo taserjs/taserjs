@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyPathParams,
+  buildQueryEntries,
   buildSearchParams,
   clientMethodToHttp,
   decodeClientSegment,
   isClientMethod,
+  isDynamicSegment,
   joinUrl,
   resolveHeaders,
 } from "../src/url.js";
@@ -93,6 +95,32 @@ describe("url utils", () => {
     expect(buildSearchParams({ empty: null, undef: undefined, keep: 1 })).toBe("?keep=1");
   });
 
+  it("classifies dynamic segments with one rule", () => {
+    for (const segment of ["_splat", "*", "_id", ":id", "_"]) {
+      expect(isDynamicSegment(segment)).toBe(true);
+    }
+    for (const segment of ["users", "$well_known", "user-profiles", ""]) {
+      expect(isDynamicSegment(segment)).toBe(false);
+    }
+  });
+
+  it("exposes the query entries a URL will actually carry", () => {
+    // `buildSearchParams` is a thin renderer over this, so the two cannot disagree.
+    expect(buildQueryEntries(undefined)).toEqual([]);
+    expect(buildQueryEntries({})).toEqual([]);
+    expect(buildQueryEntries({ keep: 1, drop: null, gone: undefined })).toEqual([["keep", "1"]]);
+    expect(buildQueryEntries({ page: 0, flag: false, q: "" })).toEqual([
+      ["page", "0"],
+      ["flag", "false"],
+      ["q", ""],
+    ]);
+    expect(buildQueryEntries({ tags: ["a", null, "b"] })).toEqual([["tags", ["a", "b"]]]);
+    expect(buildQueryEntries({ tags: [] })).toEqual([]);
+
+    const when = new Date("2024-01-01T00:00:00.000Z");
+    expect(buildQueryEntries({ since: when })).toEqual([["since", when.toISOString()]]);
+  });
+
   it("resolves static and async headers", async () => {
     const syncResult = resolveHeaders({ "X-Static": "1" }, { "X-Another": "2" });
     expect(syncResult).toEqual({ "X-Static": "1", "X-Another": "2" });
@@ -108,5 +136,14 @@ describe("url utils", () => {
       Authorization: "Bearer token-123",
       "X-Per-Request": "true",
     });
+
+    const rejected = resolveHeaders(
+      async () => ({ "X-Async": "1" }),
+      () => {
+        throw new Error("sync header failure");
+      },
+    );
+    expect(rejected).toBeInstanceOf(Promise);
+    await expect(rejected).rejects.toThrow("sync header failure");
   });
 });

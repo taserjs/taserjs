@@ -10,6 +10,7 @@
       "@taserjs/plugin",
       "@taserjs/utils",
       "@taserjs/client",
+      "@taserjs/tanstack-query",
       "create-taserjs"
     ]
   ],

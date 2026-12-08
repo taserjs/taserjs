@@ -1,0 +1,336 @@
+---
+title: TanStack Query
+description: "Turn a Taser.js typed client into TanStack Query keys, queryOptions and mutationOptions with @taserjs/tanstack-query — no hand-written keys, no OpenAPI codegen."
+icon: Waypoints
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+`@taserjs/tanstack-query` turns a Taser.js client into TanStack Query helpers. It owns `@taserjs/client` for you — one install, one import — and infers every key, query, and mutation from your `AppManifest`, so a renamed route breaks `tsc` instead of a cache key.
+
+---
+
+## 1. Install
+
+```bash
+pnpm add @taserjs/tanstack-query
+```
+
+---
+
+## 2. Create the Utils
+
+`createQueryUtils()` builds the client and decorates it in one call:
+
+```ts title="src/lib/api.ts"
+import { createQueryUtils } from "@taserjs/tanstack-query";
+
+import type { AppManifest } from "../.taserjs/routes.gen.js";
+
+export const api = createQueryUtils<AppManifest>({ baseUrl: "/api" });
+```
+
+It accepts every `createClient` option — `baseUrl`, `headers`, `fetch`, `onRequest`, `onResponse` — plus `keyPrefix`.
+
+Each `$verb` method stays callable exactly as before; the helpers are attached alongside it.
+
+### Reusing an existing client
+
+If you already created a client, pass it as `client` instead of the client options. The two forms are mutually exclusive:
+
+```ts title="src/lib/api.ts"
+import { createClient } from "@taserjs/client";
+import { createQueryUtils } from "@taserjs/tanstack-query";
+
+import type { AppManifest } from "../.taserjs/routes.gen.js";
+
+const client = createClient<AppManifest>({
+  baseUrl: "/api",
+  headers: () => ({ authorization: `Bearer ${token()}` }),
+});
+
+export const api = createQueryUtils({ client, keyPrefix: ["taser"] });
+```
+
+The client is reused, not rebuilt, so its options, interceptors, and identity keep working. Reach for this form when the client is composed elsewhere or shared with non-TanStack callers.
+
+---
+
+## 3. Queries
+
+`$get` and `$query` gain `queryKey` and `queryOptions`:
+
+```tsx title="src/components/user-card.tsx"
+import { useQuery } from "@tanstack/react-query";
+
+import { api } from "../lib/api.js";
+
+export function UserCard({ id }: { id: string }) {
+  const { data } = useQuery(api.users._id.$get.queryOptions({ param: { id } }));
+
+  //    data is { id: string; email: string } — inferred from the handler
+  return <span>{data?.email}</span>;
+}
+```
+
+The same call works in Vue, Solid, and Svelte:
+
+```ts
+// Vue
+const { data } = useQuery(api.users._id.$get.queryOptions({ param: { id } }));
+```
+
+Inputs are typed from the route's schemas. A route with required path params makes the argument mandatory; a route with no required input lets you call `queryOptions()` with nothing.
+
+---
+
+## 4. Mutations
+
+`$post`, `$put`, `$patch`, and `$delete` gain `mutationOptions`. Mutation variables are the method's own input object, so they line up with the route's `.body()`:
+
+```tsx title="src/components/create-report.tsx"
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { api } from "../lib/api.js";
+
+export function CreateReport() {
+  const queryClient = useQueryClient();
+
+  const create = useMutation({
+    ...api.admin.reports.$post.mutationOptions(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "reports"] }),
+  });
+
+  return <button onClick={() => create.mutate({ body: { title: "Q4 Metrics" } })}>Create</button>;
+}
+```
+
+If your component already has its own variables shape, map it. Variables are then inferred from `mapInput`'s parameter rather than the route's input:
+
+```ts
+const create = useMutation(
+  api.admin.reports.$post.mutationOptions({
+    mapInput: (variables: { title: string }) => ({ body: variables }),
+  }),
+);
+
+create.mutate({ title: "Q4 Metrics" });
+```
+
+---
+
+## 5. Cache Keys
+
+Keys are deterministic, so they are safe for hydration and `setQueryData`. The shape is:
+
+```
+[keyPrefix..., ...urlSegments, "$verb", [extraParamName, value]..., { query }?, { body }?]
+```
+
+Dynamic segments stay **in place** as `[paramName]` / `[paramName, value]` pairs, so `/users/:id/posts` can never collide with `/users/posts`.
+
+A few examples:
+
+| Call                                              | Key                                           |
+| :------------------------------------------------ | :-------------------------------------------- |
+| `api.users.$get.queryKey()`                       | `["users", "$get"]`                           |
+| `api.users._id.$get.queryKey({ param: { id } })`  | `["users", ["id", "…"], "$get"]`              |
+| `api.users.$get.queryKey({ query: { page: 1 } })` | `["users", "$get", { query: { page: "1" } }]` |
+| `api.admin.reports.$post.mutationKey()` (default) | `["admin", "reports", "$post"]`               |
+
+Five properties matter for correctness:
+
+- **Object key order is normalised**, so `{ page: 1, sort: "name" }` and `{ sort: "name", page: 1 }` produce the same key.
+- **Query values are keyed as they reach the URL**, so `{ page: 1 }` and `{ page: "1" }` share a key (both send `?page=1`), while `{ page: null }`, `{ tags: [] }`, and `{ query: {} }` all equal `queryKey()` because the client omits them. `0`, `false`, and `""` are kept, since those do reach the URL.
+- **Path params are keyed in their URL form too**, so `param: { id: 1 }` and `param: { id: "1" }` share one key — both produce `/users/1`.
+- **The verb is part of the key**, so `$get` and `$query` on the same path — two distinct endpoints — never share a cache entry.
+- **Bodies are kept whole**, so `{}`, `[]`, and array positions survive: `[[], 1]` and `[1]` are different keys. An absent body is distinct from `false`, `0`, `null`, and `""`.
+
+### Namespacing
+
+Prefix every key when sharing a `QueryClient` with other data sources:
+
+```ts
+export const api = createQueryUtils<AppManifest>({ baseUrl: "/api", keyPrefix: ["taser"] });
+```
+
+Add per-call scope segments, such as a tenant or workspace id, as the second argument:
+
+```ts
+api.users.$get.queryKey({}, { scope: [tenantId] });
+// ["taser", "users", "$get", tenantId]
+```
+
+### Partial Keys (`key()`)
+
+TanStack matches by **prefix**, so `key()` returns just the path. Every node has one — the root, branches, and leaves alike:
+
+```ts
+// No keyPrefix configured:
+api.key(); // []                  — everything
+api.admin.key(); // ["admin"]           — everything under /admin
+api.admin.reports.key(); // ["admin", "reports"]
+api.users.$get.key(); // ["users"]           — same as the leaf's queryKey prefix
+api.users._id.$get.key(); // ["users", ["id"]]  — prefixes every bound id
+```
+
+With `keyPrefix: ["taser"]`, each of those gains the prefix: `api.users._id.$get.key()` yields `["taser", "users", ["id"]]`.
+
+A dynamic leaf keeps its segment slot, so `["users", ["id"]]` prefixes `["users", ["id", "u1"], "$get"]` — invalidating it clears every bound `id` under `/users/:id`.
+
+Pass it straight to invalidation instead of hand-writing array literals:
+
+```ts
+// After creating a report, refresh anything under /admin:
+await queryClient.invalidateQueries({ queryKey: api.admin.key() });
+
+// Or a single endpoint's cached variants:
+await queryClient.invalidateQueries({ queryKey: api.users.$get.key() });
+```
+
+### Mutation Keys (`mutationKey()`)
+
+`mutationOptions()` derives its key from the path plus the verb. Read the same key directly when you need it standalone:
+
+```ts
+api.admin.reports.$post.mutationKey(); // ["admin", "reports", "$post"]
+
+// Track all in-flight report creations
+useIsMutating({ mutationKey: api.admin.reports.$post.mutationKey() });
+```
+
+Both `key()` and `mutationKey()` honour `keyPrefix`, so they stay consistent with the query keys.
+
+---
+
+## 6. Errors
+
+The typed client never rejects on an HTTP **status**: a `4xx` or `5xx` resolves a `Response` like any other. TanStack, by contrast, treats a resolved value as success — so the adapter converts a non-2xx response into a rejection:
+
+```ts
+import { TaserQueryError } from "@taserjs/tanstack-query";
+
+useQuery({
+  ...api.users._id.$get.queryOptions({ param: { id } }),
+  retry: (failureCount, error) => {
+    // Do not retry client errors.
+    if (error instanceof TaserQueryError && error.status < 500) return false;
+    return failureCount < 2;
+  },
+});
+```
+
+`TaserQueryError` exposes the raw `response` and the parsed `body` (the `{ errors: [...] }` envelope from a `422`, for example).
+
+Other failures do not produce a `TaserQueryError`: an offline network error, DNS failure, or aborted request rejects before any `Response` exists, and client-side failures from interceptors, header resolvers, or response body decoding also reject directly. TanStack records that rejection on the query and exposes it as state — `useQuery` has no per-query `onError` in v5, and a `try/catch` around the hook cannot catch an asynchronous rejection. Read the failure off the returned state:
+
+```tsx
+const { data, error, isError } = useQuery(api.users._id.$get.queryOptions({ param: { id } }));
+
+if (isError) {
+  // `TaserQueryError` means the server returned a non-2xx HTTP response.
+  // Any other error may come from transport, interceptors, or decoding, so it
+  // does not establish whether the server received the request.
+  const isHttpError = error instanceof TaserQueryError;
+}
+```
+
+For one place to handle every failure, use a cache callback or an error boundary instead of per-hook branches:
+
+```ts
+// One handler for the whole cache.
+new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error, query) => {
+      if (error instanceof TaserQueryError) reportServerError(error, query.queryKey);
+      else reportClientOrTransportError(error);
+    },
+  }),
+});
+```
+
+```tsx
+// Or let a boundary render the failure state:
+useQuery({ ...api.users._id.$get.queryOptions({ param: { id } }), throwOnError: true });
+```
+
+The `retry` callback above runs for both kinds, so `error instanceof TaserQueryError` is the check that separates a non-2xx HTTP response from transport, interceptor, or decoding errors.
+
+<Callout type="warn" title="Response validation is not a production guarantee">
+  `.returns()` contracts are enforced by `tsc` everywhere, but the runtime check is hard-disabled
+  when `NODE_ENV` is `production`. See [Response](/docs/guides/responses/response) for the exact
+  rule.
+</Callout>
+
+---
+
+## 7. Prefetching and SSR
+
+`queryOptions` returns a plain object, so it works with every `QueryClient` API:
+
+```ts
+// Server component / loader
+await queryClient.prefetchQuery(api.users._id.$get.queryOptions({ param: { id } }));
+
+// Hydrate on the client without a refetch
+queryClient.setQueryData(api.users._id.$get.queryKey({ param: { id } }), user);
+```
+
+Pass the client's `fetch` override when prefetching in-process, for example in a test or an SSR pass that calls the app directly:
+
+```ts
+api.users.$get.queryOptions(
+  { query: { page: "1" } },
+  { request: { fetch: (input, init) => app.fetch(new Request(input, init)) } },
+);
+```
+
+`input` is the URL the client built, and `new Request(...)` needs an **absolute** URL — a relative one such as `"/api/users"` throws a `TypeError`. So the override works with an absolute `baseUrl`:
+
+```ts title="src/lib/api.ts"
+export const api = createQueryUtils<AppManifest>({ baseUrl: "http://localhost:3000/api" });
+```
+
+<Callout type="warn" title="Interceptors need an absolute baseUrl">
+  `onRequest` and `onResponse` receive a `Request`, and the client builds it from the final URL. In
+  a server runtime (Node, a Worker, an SSR pass) a relative `baseUrl` such as `"/api"` makes that
+  constructor throw `TypeError: Failed to parse URL`. A plain client without interceptors is
+  unaffected, because it forwards the URL string to `fetch`, which resolves it against the current
+  origin in the browser. Use an absolute `baseUrl` on any client that sets `onRequest` or
+  `onResponse`, including one you decorate with `createQueryUtils({client})`.
+</Callout>
+
+If you keep a relative `baseUrl` (the usual choice behind a proxy or in the browser), resolve it before constructing the `Request`:
+
+```ts
+api.users.$get.queryOptions(
+  { query: { page: "1" } },
+  {
+    request: {
+      fetch: (input, init) =>
+        app.fetch(
+          input instanceof Request
+            ? input
+            : new Request(new URL(input, "http://localhost:3000"), init),
+        ),
+    },
+  },
+);
+```
+
+---
+
+## 8. What This Package Does Not Do
+
+- **No React hooks.** `queryOptions` composes with `useQuery` in any framework binding, so a hooks layer would only duplicate it.
+- **No request batching.** Each call is an independent `fetch`, matching `@taserjs/client`.
+- **No cache-key magic beyond the route.** Keys reflect the URL and validated input; anything else you add belongs in `scope` or the route path.
+- **No re-export of the client API.** `createClient`, `safe`, and the client types stay in `@taserjs/client`. This package only adds query helpers.
+
+---
+
+## Next
+
+- [Typed Client](/docs/guides/client/typed-client) — the underlying proxy, calling conventions, and response typing.
+- [Response](/docs/guides/responses/response) — `.returns()` contracts and where runtime validation applies.
+- [Testing](/docs/guides/deployment-and-testing/testing) — driving the compiled app in-process.

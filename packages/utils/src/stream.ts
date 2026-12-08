@@ -1,4 +1,5 @@
 import { withDefaultHeaders } from "./headers.js";
+import { stamp, type TypedResponse } from "./reply.js";
 
 export interface SSEMessage {
   data: string | number | boolean | object | null | undefined;
@@ -47,45 +48,56 @@ export function formatSSE(msg: SSEMessage | string): string {
   );
 }
 
-/**
- * Wraps a ReadableStream into a streaming Web Response.
- */
-export function pipe(stream: ReadableStream, init?: ResponseInit): Response {
-  return new Response(stream, init);
+export type StreamStatus<TInit extends ResponseInit | undefined> = TInit extends {
+  status: infer S extends number;
+}
+  ? S
+  : 200;
+
+export function pipe<const TInit extends ResponseInit = ResponseInit>(
+  stream: ReadableStream,
+  init?: TInit,
+): TypedResponse<ReadableStream, StreamStatus<TInit>, "stream"> {
+  const status = (init?.status ?? 200) as StreamStatus<TInit>;
+  return stamp(new Response(stream, init), stream, status, "stream");
 }
 
-function binaryResponse(data: BodyInit, contentType: string, init?: ResponseInit): Response {
-  return new Response(data, {
+function binaryResponse<T, TStatus extends number>(
+  body: BodyInit,
+  payload: T,
+  contentType: string,
+  init: ResponseInit | undefined,
+): TypedResponse<T, TStatus, "binary"> {
+  const status = (init?.status ?? 200) as TStatus;
+  const response = new Response(body, {
     ...init,
-    status: init?.status ?? 200,
+    status,
     headers: withDefaultHeaders(init?.headers, { "content-type": contentType }),
   });
+  return stamp(response, payload, status, "binary");
 }
 
-/**
- * Wraps an ArrayBuffer or Uint8Array into a binary Web Response defaulting to application/octet-stream.
- */
-export function buffer(data: ArrayBuffer | Uint8Array, init?: ResponseInit): Response {
-  return binaryResponse(data as BodyInit, OCTET_STREAM, init);
+export function buffer<const TInit extends ResponseInit = ResponseInit>(
+  data: ArrayBuffer | Uint8Array,
+  init?: TInit,
+): TypedResponse<ArrayBuffer | Uint8Array, StreamStatus<TInit>, "binary"> {
+  return binaryResponse(data as BodyInit, data, OCTET_STREAM, init);
 }
 
-/**
- * Wraps a Blob instance into a Web Response with proper content-type.
- */
-export function blob(data: Blob, init?: ResponseInit): Response {
-  return binaryResponse(data, data.type || OCTET_STREAM, init);
+export function blob<const TInit extends ResponseInit = ResponseInit>(
+  data: Blob,
+  init?: TInit,
+): TypedResponse<Blob, StreamStatus<TInit>, "binary"> {
+  return binaryResponse(data, data, data.type || OCTET_STREAM, init);
 }
 
 const isThenable = (value: unknown): value is PromiseLike<unknown> =>
   typeof (value as PromiseLike<unknown> | undefined)?.then === "function";
 
-/**
- * Creates a Server-Sent Events (SSE) streaming Web Response.
- */
-export function sse(
+export function sse<const TInit extends SSEInit = SSEInit>(
   callback: (stream: SSEController) => void | Promise<void>,
-  init?: SSEInit,
-): Response {
+  init?: TInit,
+): TypedResponse<ReadableStream<Uint8Array>, StreamStatus<TInit>, "stream"> {
   const encoder = new TextEncoder();
   const signal = init?.signal;
   const abortListeners = new Set<() => void>();
@@ -170,9 +182,12 @@ export function sse(
     cancel: abort,
   });
 
-  return new Response(readable, {
+  const status = (init?.status ?? 200) as StreamStatus<TInit>;
+  const response = new Response(readable, {
     ...init,
-    status: init?.status ?? 200,
+    status,
     headers: withDefaultHeaders(init?.headers, SSE_HEADERS),
   });
+
+  return stamp(response, readable, status, "stream");
 }
