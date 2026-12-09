@@ -31,6 +31,7 @@ export {
 } from "./validation.js";
 export { isPlainObject } from "./object.js";
 export { isProduction } from "./env.js";
+export { DEFAULT_HTTP_METHODS, joinRoutePath, normalizeBasePath } from "./route.js";
 export {
   blob,
   buffer,

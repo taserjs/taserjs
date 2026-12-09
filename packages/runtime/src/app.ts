@@ -1,4 +1,7 @@
 import {
+  DEFAULT_HTTP_METHODS,
+  joinRoutePath,
+  normalizeBasePath,
   ResponseValidationError,
   UnsupportedMediaTypeError,
   ValidationError,
@@ -16,6 +19,7 @@ import {
   isStaticRoutePath,
 } from "./request.js";
 import type {
+  CreateTaserAppOptions,
   MiddlewareHandler,
   RouteManifest,
   TaserApp,
@@ -31,21 +35,6 @@ function catchResponse(err: unknown): Response {
   throw err;
 }
 
-function normalizeBasePath(basePath?: string): string {
-  if (!basePath || basePath === "/") return "";
-  let base = basePath.trim();
-  if (!base.startsWith("/")) base = `/${base}`;
-  if (base.endsWith("/")) base = base.slice(0, -1);
-  return base;
-}
-
-function prefixRoutePath(basePath: string, routePath: string): string {
-  if (!basePath) return routePath;
-  const normalizedRoute = routePath.startsWith("/") ? routePath : `/${routePath}`;
-  if (normalizedRoute === "/") return basePath;
-  return `${basePath}${normalizedRoute}`;
-}
-
 function withMiddlewareRequest(handler: MiddlewareHandler, mountPath: string): MiddlewareHandler {
   const compiledMount = compileMountPath(mountPath);
   return (args, next) => {
@@ -56,7 +45,11 @@ function withMiddlewareRequest(handler: MiddlewareHandler, mountPath: string): M
   };
 }
 
-export function createTaserApp(manifest: RouteManifest, taser?: TaserDefinition<any>): TaserApp {
+export function createTaserApp(
+  manifest: RouteManifest,
+  taser?: TaserDefinition<any>,
+  appOptions?: CreateTaserAppOptions,
+): TaserApp {
   const options = taser?.options;
   const basePath = normalizeBasePath(options?.basePath);
   const app = new Hono();
@@ -132,13 +125,13 @@ export function createTaserApp(manifest: RouteManifest, taser?: TaserDefinition<
       const routeDefinition = entry.route;
       const method = (routeDefinition.method || methodKey).toUpperCase();
       const rawTargetPath = routeDefinition.path || routePath;
-      const targetPath = prefixRoutePath(basePath, rawTargetPath);
+      const targetPath = joinRoutePath(basePath, rawTargetPath);
       const isStatic = isStaticRoutePath(targetPath);
 
       const middlewares = resolveMiddlewares(entry, manifest).map(({ handler, mountPath }) =>
         withMiddlewareRequest(
           handler,
-          mountPath === undefined ? targetPath : prefixRoutePath(basePath, mountPath),
+          mountPath === undefined ? targetPath : joinRoutePath(basePath, mountPath),
         ),
       );
       const pipeline = createPipeline(
@@ -171,11 +164,17 @@ export function createTaserApp(manifest: RouteManifest, taser?: TaserDefinition<
         const methodsToMount =
           routeDefinition.methods && routeDefinition.methods.length > 0
             ? routeDefinition.methods.map((m) => m.toUpperCase())
-            : ["GET", "POST", "PUT", "DELETE", "PATCH"];
+            : [...DEFAULT_HTTP_METHODS];
         app.on(methodsToMount, targetPath, routeHandler);
       } else {
         app.on(method, targetPath, routeHandler);
       }
+    }
+  }
+
+  if (appOptions?.plugins) {
+    for (const plugin of appOptions.plugins) {
+      plugin.mount(app, { basePath, taser });
     }
   }
 

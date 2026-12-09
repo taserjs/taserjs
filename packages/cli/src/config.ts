@@ -10,10 +10,13 @@ export {
   defineConfig,
   resolveConfig,
   resolvePaths,
+  type PluginGenerateContext,
+  type PluginGenerateResult,
   type ResolvedTaserConfig,
   type TaserConfig,
   type TaserConfigExport,
   type TaserPaths,
+  type TaserPlugin,
 } from "./config-shared.js";
 
 const CONFIG_FILE_NAMES = [

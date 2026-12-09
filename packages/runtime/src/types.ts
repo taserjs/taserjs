@@ -40,3 +40,17 @@ export interface RouteManifest {
 }
 
 export type TaserApp = Hono;
+
+export interface TaserRuntimePluginContext {
+  readonly basePath: string;
+  readonly taser?: TaserDefinition<any> | undefined;
+}
+
+export interface TaserRuntimePlugin {
+  readonly name: string;
+  mount(app: Hono, ctx: TaserRuntimePluginContext): void;
+}
+
+export interface CreateTaserAppOptions {
+  readonly plugins?: readonly TaserRuntimePlugin[] | undefined;
+}

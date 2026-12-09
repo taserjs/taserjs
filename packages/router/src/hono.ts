@@ -1,9 +1,11 @@
 import type { Context, MiddlewareHandler as HonoMiddlewareHandler, Next as HonoNext } from "hono";
 
 import { getOrCreateHonoContext } from "./context.js";
+import { createMiddlewareDefinition } from "./meta.js";
 import type {
   DistributeServices,
   DistributeState,
+  ExtractTypedResponses,
   MiddlewareDefinition,
   NextFunction,
   ValidMiddlewareReturn,
@@ -39,39 +41,39 @@ export function hono<R extends ValidMiddlewareReturn = Promise<Response>>(
   DistributeState<Awaited<R>>,
   unknown,
   unknown,
-  unknown
+  unknown,
+  undefined,
+  {},
+  ExtractTypedResponses<Awaited<R>>
 > {
-  return {
-    kind: "middleware",
-    handler: async (args, next) => {
-      const c = getOrCreateHonoContext(args.req, args.ctx as Record<string, unknown>);
+  return createMiddlewareDefinition(async (args, next) => {
+    const c = getOrCreateHonoContext(args.req, args.ctx as Record<string, unknown>);
 
-      const honoNext: HonoNext = async () => {
-        const downstream = (refine ? await refine(c, next) : await next()) as unknown as Response;
-        adoptDownstreamResponse(c, downstream);
-      };
+    const honoNext: HonoNext = async () => {
+      const downstream = (refine ? await refine(c, next) : await next()) as unknown as Response;
+      adoptDownstreamResponse(c, downstream);
+    };
 
-      let result: Response | void;
-      try {
-        result = await honoMw(c, honoNext);
-      } catch (err: any) {
-        if (typeof err?.getResponse === "function") {
-          return err.getResponse();
-        }
-        if (err?.res instanceof Response) {
-          return err.res;
-        }
-        throw err;
+    let result: Response | void;
+    try {
+      result = await honoMw(c, honoNext);
+    } catch (err: any) {
+      if (typeof err?.getResponse === "function") {
+        return err.getResponse();
       }
-
-      if (result instanceof Response) return result;
-
-      if (!c.finalized) {
-        throw new Error(
-          "Hono middleware must call next() or return a Response (context was not finalized)",
-        );
+      if (err?.res instanceof Response) {
+        return err.res;
       }
-      return c.res;
-    },
-  };
+      throw err;
+    }
+
+    if (result instanceof Response) return result;
+
+    if (!c.finalized) {
+      throw new Error(
+        "Hono middleware must call next() or return a Response (context was not finalized)",
+      );
+    }
+    return c.res;
+  });
 }

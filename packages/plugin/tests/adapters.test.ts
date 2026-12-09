@@ -1,3 +1,7 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { taser as esbuildTaser } from "../src/esbuild.js";
@@ -31,5 +35,50 @@ describe("bundler subpath adapters", () => {
   it("vite plugin carries the Nitro hook, and the nitro module exposes setup", () => {
     expect(typeof viteTaser().nitro.setup).toBe("function");
     expect(typeof nitroTaser().setup).toBe("function");
+  });
+
+  it("nitro setup executes configured TaserPlugins in build mode", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "taser-nitro-plugin-"));
+    try {
+      const routesDir = join(tempDir, "src", "routes");
+      mkdirSync(routesDir, { recursive: true });
+      writeFileSync(
+        join(routesDir, "ping.get.ts"),
+        'import { t } from "@taserjs/router";\nexport default t.get("/ping").handler(() => new Response("ok"));\n',
+      );
+      writeFileSync(
+        join(tempDir, "taserjs.config.ts"),
+        `import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+export default {
+  plugins: [
+    {
+      name: "nitro-test-plugin",
+      generate(ctx: any) {
+        writeFileSync(join(ctx.paths.outputDir, "nitro-plugin.json"), '{"ok":true}');
+        return {
+          imports: ['import nitroRuntime from "./nitro-runtime.js";'],
+          runtimePlugins: ["nitroRuntime"],
+        };
+      },
+    },
+  ],
+};
+`,
+      );
+
+      const nitroMock: any = {
+        options: { rootDir: tempDir, dev: false },
+        hooks: { hook: () => {} },
+      };
+
+      await nitroTaser().setup(nitroMock);
+
+      expect(existsSync(join(tempDir, "src", ".taserjs", "nitro-plugin.json"))).toBe(true);
+      const manifest = readFileSync(join(tempDir, "src", ".taserjs", "routes.gen.ts"), "utf-8");
+      expect(manifest).toContain("{ plugins: [nitroRuntime] }");
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

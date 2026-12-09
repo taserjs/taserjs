@@ -1,6 +1,7 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import { hono } from "./hono.js";
+import { createMiddlewareDefinition, mergeMeta } from "./meta.js";
 import { defineTaser } from "./taser.js";
 import type {
   BodyMode,
@@ -24,6 +25,7 @@ import type {
   InferLayoutServices,
   InferLayoutState,
   InferMiddlewareArgs,
+  InferResponsesFromMw,
   InferReturnsResponse,
   InferRouteServices,
   InferRouteState,
@@ -44,23 +46,16 @@ import type {
   RouteSchemas,
   SanitizeRouteParams,
   StatusCode,
+  TaserMetaEntry,
   ValidateLayoutMiddlewareUse,
   ValidateRouteMiddlewareUse,
   ValidateMiddlewareFn,
   ValidMiddlewareReturn,
 } from "./types.js";
 
-function createMiddlewareDefinition(
-  handler: MiddlewareHandler,
-  layoutId?: string | undefined,
-  schemas?: RouteSchemas | undefined,
-): MiddlewareDefinition<any, any, any, any, any, any, any> {
-  return { kind: "middleware", handler, layoutId, schemas };
-}
-
 export function toMiddlewareDefinition<TMw>(
   input: TMw,
-): TMw extends MiddlewareDefinition<any, any, any, any, any, any, any>
+): TMw extends MiddlewareDefinition<any, any, any, any, any, any, any, any>
   ? TMw
   : MiddlewareDefinition<
       InferServicesFromMw<TMw>,
@@ -69,7 +64,8 @@ export function toMiddlewareDefinition<TMw>(
       ExtractQueryFromMiddleware<TMw>,
       ExtractBodyFromMiddleware<TMw>,
       ExtractLayoutIdFromMiddleware<TMw>,
-      ExtractPreconditionsFromMiddleware<TMw>
+      ExtractPreconditionsFromMiddleware<TMw>,
+      InferResponsesFromMw<TMw>
     > {
   if (typeof input === "function") {
     return createMiddlewareDefinition(input as MiddlewareHandler) as any;
@@ -85,7 +81,16 @@ export class MiddlewareBuilder<
   TState = {},
   TLayoutId extends string | undefined = undefined,
   TRequires extends MiddlewarePreconditions = {},
-> implements MiddlewareDefinition<TServices, TState, TParams, TQuery, TBody, TLayoutId, TRequires> {
+> implements MiddlewareDefinition<
+  TServices,
+  TState,
+  TParams,
+  TQuery,
+  TBody,
+  TLayoutId,
+  TRequires,
+  never
+> {
   public readonly kind = "middleware" as const;
 
   readonly _services?: TServices;
@@ -95,10 +100,12 @@ export class MiddlewareBuilder<
   readonly _body?: TBody;
   readonly _layoutId?: TLayoutId;
   readonly _requires?: TRequires;
+  readonly _responses?: never;
 
   constructor(
     public readonly layoutId?: string | undefined,
     public readonly schemas: RouteSchemas = {},
+    public readonly metadata?: Record<string, unknown> | undefined,
   ) {
     this.handler = this.handler.bind(this);
   }
@@ -106,7 +113,18 @@ export class MiddlewareBuilder<
   // Builders are immutable so a reused builder never leaks state into the builders derived from it.
   // The generic parameters change with every call, hence the `any` return type.
   private withSchemas(patch: RouteSchemas): any {
-    return new MiddlewareBuilder(this.layoutId, { ...this.schemas, ...patch });
+    return new MiddlewareBuilder(this.layoutId, { ...this.schemas, ...patch }, this.metadata);
+  }
+
+  /** Attach plugin metadata entries, merging by plugin key id. */
+  meta(
+    ...entries: TaserMetaEntry[]
+  ): MiddlewareBuilder<TParams, TQuery, TBody, TServices, TState, TLayoutId, TRequires> {
+    return new MiddlewareBuilder(
+      this.layoutId,
+      { ...this.schemas },
+      mergeMeta(this.metadata, entries),
+    );
   }
 
   requires<TPreconditions extends MiddlewarePreconditions>(): MiddlewareBuilder<
@@ -179,7 +197,8 @@ export class MiddlewareBuilder<
     TQuery,
     TBody,
     TLayoutId,
-    TRequires
+    TRequires,
+    InferResponsesFromMw<F>
   >;
   handler(arg1: any, arg2?: any): any {
     if (typeof arg1 === "function" && arg2 === undefined) {
@@ -187,6 +206,7 @@ export class MiddlewareBuilder<
         arg1 as MiddlewareHandler,
         this.layoutId,
         Object.keys(this.schemas).length > 0 ? { ...this.schemas } : undefined,
+        this.metadata ? { ...this.metadata } : undefined,
       );
     }
     // Invoked as a middleware itself: a builder without a handler only carries schemas.
@@ -214,7 +234,8 @@ export function middleware<
   unknown,
   unknown,
   TLayoutId,
-  {}
+  {},
+  InferResponsesFromMw<F>
 >;
 export function middleware<TLayoutId extends RegisteredLayoutId>(
   layoutId: TLayoutId,
@@ -228,7 +249,8 @@ export function middleware<F extends (args: MiddlewareArgs<{}, {}>, next: NextFu
   unknown,
   unknown,
   undefined,
-  {}
+  {},
+  InferResponsesFromMw<F>
 >;
 export function middleware(): MiddlewareBuilder<unknown, unknown, unknown, {}, {}, undefined, {}>;
 export function middleware(
@@ -236,7 +258,7 @@ export function middleware(
   arg2?: any,
 ):
   | MiddlewareBuilder<any, any, any, any, any, any, any>
-  | MiddlewareDefinition<any, any, any, any, any, any, any> {
+  | MiddlewareDefinition<any, any, any, any, any, any, any, any> {
   if (typeof arg1 === "string") {
     if (typeof arg2 === "function") {
       return createMiddlewareDefinition(arg2 as MiddlewareHandler, arg1);
@@ -256,7 +278,8 @@ export class LayoutBuilder<
   TState = {},
   TQuery = {},
   TBody = {},
-> implements LayoutDefinition<TPath, TServices, TState, TParams, TQuery, TBody> {
+  TResponses = never,
+> implements LayoutDefinition<TPath, TServices, TState, TParams, TQuery, TBody, TResponses> {
   readonly kind = "layout" as const;
 
   readonly _services?: TServices;
@@ -264,21 +287,39 @@ export class LayoutBuilder<
   readonly _params?: TParams;
   readonly _query?: TQuery;
   readonly _body?: TBody;
+  readonly _responses?: TResponses;
 
   constructor(
     public readonly path: TPath,
-    public readonly middlewares: MiddlewareDefinition<any, any, any, any, any>[] = [],
+    public readonly middlewares: MiddlewareDefinition<
+      any,
+      any,
+      any,
+      any,
+      any,
+      any,
+      any,
+      any
+    >[] = [],
+    public readonly metadata?: Record<string, unknown> | undefined,
   ) {}
+
+  /** Attach plugin metadata entries, merging by plugin key id. */
+  meta(
+    ...entries: TaserMetaEntry[]
+  ): LayoutBuilder<TPath, TParams, TServices, TState, TQuery, TBody, TResponses> {
+    return new LayoutBuilder(this.path, [...this.middlewares], mergeMeta(this.metadata, entries));
+  }
 
   // Builders are immutable so a reused builder never leaks state into the layouts derived from it.
   // The generic parameters change with every call, hence the `any` return type.
   private withSchemas(patch: RouteSchemas): any {
-    const schemaMiddleware: MiddlewareDefinition<any, any, any, any, any> = {
-      kind: "middleware",
-      handler: async (_args, next) => next(),
-      schemas: patch,
-    };
-    return new LayoutBuilder(this.path, [...this.middlewares, schemaMiddleware]);
+    const schemaMiddleware = createMiddlewareDefinition(
+      async (_args, next) => next(),
+      undefined,
+      patch,
+    );
+    return new LayoutBuilder(this.path, [...this.middlewares, schemaMiddleware], this.metadata);
   }
 
   params<TSchema extends StandardSchemaV1>(
@@ -289,7 +330,8 @@ export class LayoutBuilder<
     TServices,
     TState,
     TQuery,
-    TBody
+    TBody,
+    TResponses
   > {
     return this.withSchemas({ params: schema });
   }
@@ -302,7 +344,8 @@ export class LayoutBuilder<
     TServices,
     TState,
     StandardSchemaV1.InferOutput<TSchema>,
-    TBody
+    TBody,
+    TResponses
   > {
     return this.withSchemas({ query: schema });
   }
@@ -316,7 +359,8 @@ export class LayoutBuilder<
     TServices,
     TState,
     TQuery,
-    StandardSchemaV1.InferOutput<TSchema>
+    StandardSchemaV1.InferOutput<TSchema>,
+    TResponses
   > {
     return this.withSchemas({ body: { schema, mode } });
   }
@@ -348,9 +392,10 @@ export class LayoutBuilder<
     TServices & InferServicesFromMw<F>,
     TState & InferStateFromMw<F>,
     Overwrite<TQuery, ExtractQueryFromMiddleware<F>>,
-    Overwrite<TBody, ExtractBodyFromMiddleware<F>>
+    Overwrite<TBody, ExtractBodyFromMiddleware<F>>,
+    TResponses | InferResponsesFromMw<F>
   >;
-  use<M extends MiddlewareDefinition<any, any, any, any, any, any, any>>(
+  use<M extends MiddlewareDefinition<any, any, any, any, any, any, any, any>>(
     middleware: ValidateLayoutMiddlewareUse<
       TPath,
       InferLayoutEffectiveParams<TPath, TParams>,
@@ -366,10 +411,15 @@ export class LayoutBuilder<
     TServices & InferServicesFromMw<M>,
     TState & InferStateFromMw<M>,
     Overwrite<TQuery, ExtractQueryFromMiddleware<M>>,
-    Overwrite<TBody, ExtractBodyFromMiddleware<M>>
+    Overwrite<TBody, ExtractBodyFromMiddleware<M>>,
+    TResponses | InferResponsesFromMw<M>
   >;
   use(middleware: any): any {
-    return new LayoutBuilder(this.path, [...this.middlewares, toMiddlewareDefinition(middleware)]);
+    return new LayoutBuilder(
+      this.path,
+      [...this.middlewares, toMiddlewareDefinition(middleware)],
+      this.metadata,
+    );
   }
 }
 
@@ -391,22 +441,67 @@ export class RouteValidationBuilder<
   TParamsIn = TParams,
   TQueryIn = TQuery,
   TBodyIn = TBody,
+  TMiddlewareReturn = never,
 > {
   constructor(
     public readonly method: TMethod,
     public readonly path: TPath,
     public readonly methods?: readonly string[] | undefined,
-    public readonly middlewares: MiddlewareDefinition<any, any, any, any, any, any, any>[] = [],
+    public readonly middlewares: MiddlewareDefinition<
+      any,
+      any,
+      any,
+      any,
+      any,
+      any,
+      any,
+      any
+    >[] = [],
     public readonly schemas: RouteSchemas = {},
+    public readonly metadata?: Record<string, unknown> | undefined,
   ) {}
+
+  /** Attach plugin metadata entries, merging by plugin key id. */
+  meta(
+    ...entries: TaserMetaEntry[]
+  ): RouteValidationBuilder<
+    TMethod,
+    TPath,
+    TParams,
+    TQuery,
+    TBody,
+    TRouteServices,
+    TRouteState,
+    TReturns,
+    TParamsIn,
+    TQueryIn,
+    TBodyIn,
+    TMiddlewareReturn
+  > {
+    return new RouteValidationBuilder(
+      this.method,
+      this.path,
+      this.methods,
+      [...this.middlewares],
+      { ...this.schemas },
+      mergeMeta(this.metadata, entries),
+    );
+  }
 
   // Builders are immutable so a reused builder never leaks state into the routes derived from it.
   // The generic parameters change with every call, hence the `any` return type.
   private withSchemas(patch: RouteSchemas): any {
-    return new RouteValidationBuilder(this.method, this.path, this.methods, [...this.middlewares], {
-      ...this.schemas,
-      ...patch,
-    });
+    return new RouteValidationBuilder(
+      this.method,
+      this.path,
+      this.methods,
+      [...this.middlewares],
+      {
+        ...this.schemas,
+        ...patch,
+      },
+      this.metadata,
+    );
   }
 
   params<TSchema extends StandardSchemaV1>(
@@ -422,7 +517,8 @@ export class RouteValidationBuilder<
     TReturns,
     StandardSchemaV1.InferInput<TSchema>,
     TQueryIn,
-    TBodyIn
+    TBodyIn,
+    TMiddlewareReturn
   > {
     return this.withSchemas({ params: schema });
   }
@@ -440,7 +536,8 @@ export class RouteValidationBuilder<
     TReturns,
     TParamsIn,
     StandardSchemaV1.InferInput<TSchema>,
-    TBodyIn
+    TBodyIn,
+    TMiddlewareReturn
   > {
     return this.withSchemas({ query: schema });
   }
@@ -460,7 +557,8 @@ export class RouteValidationBuilder<
     TReturns,
     TParamsIn,
     TQueryIn,
-    StandardSchemaV1.InferInput<TSchema>
+    StandardSchemaV1.InferInput<TSchema>,
+    TMiddlewareReturn
   > {
     return (this as RouteValidationBuilder).withSchemas({ body: { schema, mode } });
   }
@@ -478,7 +576,8 @@ export class RouteValidationBuilder<
     TReturns extends Record<StatusCode, StandardSchemaV1> ? TReturns & TMap : TMap,
     TParamsIn,
     TQueryIn,
-    TBodyIn
+    TBodyIn,
+    TMiddlewareReturn
   > {
     return this.withSchemas({ returns: { ...this.schemas.returns, ...map } });
   }
@@ -501,7 +600,8 @@ export class RouteValidationBuilder<
     TReturn,
     TParamsIn,
     TQueryIn,
-    TBodyIn
+    TBodyIn,
+    TMiddlewareReturn
   > {
     return {
       kind: "route",
@@ -512,6 +612,7 @@ export class RouteValidationBuilder<
       handler: fn as RouteHandler<any, any, any, any, any>,
       schemas: { ...this.schemas },
       returns: this.schemas.returns ? { ...this.schemas.returns } : undefined,
+      metadata: this.metadata ? { ...this.metadata } : undefined,
     } as unknown as RouteDefinition<
       TPath,
       SanitizeRouteParams<TPath, TParams>,
@@ -521,7 +622,8 @@ export class RouteValidationBuilder<
       TReturn,
       TParamsIn,
       TQueryIn,
-      TBodyIn
+      TBodyIn,
+      TMiddlewareReturn
     >;
   }
 }
@@ -538,6 +640,7 @@ export class RouteBuilder<
   TParamsIn = TParams,
   TQueryIn = TQuery,
   TBodyIn = TBody,
+  TMiddlewareReturn = never,
 > extends RouteValidationBuilder<
   TMethod,
   TPath,
@@ -549,7 +652,8 @@ export class RouteBuilder<
   TReturns,
   TParamsIn,
   TQueryIn,
-  TBodyIn
+  TBodyIn,
+  TMiddlewareReturn
 > {
   use<
     F extends (
@@ -584,9 +688,10 @@ export class RouteBuilder<
     TReturns,
     TParamsIn,
     TQueryIn,
-    TBodyIn
+    TBodyIn,
+    TMiddlewareReturn | InferResponsesFromMw<F>
   >;
-  use<M extends MiddlewareDefinition<any, any, any, any, any, any, any>>(
+  use<M extends MiddlewareDefinition<any, any, any, any, any, any, any, any>>(
     middleware: ValidateRouteMiddlewareUse<
       TPath,
       TMethod,
@@ -608,7 +713,8 @@ export class RouteBuilder<
     TReturns,
     TParamsIn,
     TQueryIn,
-    TBodyIn
+    TBodyIn,
+    TMiddlewareReturn | InferResponsesFromMw<M>
   >;
   use(middleware: any): any {
     return new RouteBuilder(
@@ -617,6 +723,33 @@ export class RouteBuilder<
       this.methods,
       [...this.middlewares, toMiddlewareDefinition(middleware)],
       this.schemas,
+      this.metadata,
+    );
+  }
+
+  override meta(
+    ...entries: TaserMetaEntry[]
+  ): RouteBuilder<
+    TMethod,
+    TPath,
+    TParams,
+    TQuery,
+    TBody,
+    TRouteServices,
+    TRouteState,
+    TReturns,
+    TParamsIn,
+    TQueryIn,
+    TBodyIn,
+    TMiddlewareReturn
+  > {
+    return new RouteBuilder(
+      this.method,
+      this.path,
+      this.methods,
+      [...this.middlewares],
+      { ...this.schemas },
+      mergeMeta(this.metadata, entries),
     );
   }
 }

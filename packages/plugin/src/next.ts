@@ -1,4 +1,10 @@
-import { executeGenerate, loadConfig, watchRoutes } from "@taserjs/cli";
+import {
+  createManifestRunner,
+  loadConfig,
+  watchRoutes,
+  type ManifestRunner,
+  type ResolvedTaserConfig,
+} from "@taserjs/cli";
 import { resolve } from "pathe";
 
 import { taserPlugin } from "./plugin.js";
@@ -10,10 +16,14 @@ export interface NextTaserOptions {
 
 // Next evaluates `next.config` repeatedly within one process; one watcher is enough.
 let routesWatcher: ReturnType<typeof watchRoutes> | undefined;
+let manifestRunner: ManifestRunner | undefined;
 
-function generateLoggingErrors(options: Parameters<typeof executeGenerate>[0]): void {
+async function generateLoggingErrors(
+  runner: ManifestRunner,
+  options: { cwd: string; config: ResolvedTaserConfig; scaffold?: boolean; watch?: boolean },
+): Promise<void> {
   try {
-    executeGenerate(options);
+    await runner.run(options);
   } catch (error) {
     console.error(`[taserjs/next] Route generation error: ${(error as Error).message}`);
   }
@@ -21,16 +31,22 @@ function generateLoggingErrors(options: Parameters<typeof executeGenerate>[0]): 
 
 async function generateAndWatch(cwd: string, configFile: string | undefined): Promise<void> {
   const config = await loadConfig(cwd, configFile);
-  // A broken route must not prevent the watcher from starting, or fixing it would never regenerate.
-  generateLoggingErrors({ cwd, config });
+  const isDev = process.env.NODE_ENV !== "production";
+  manifestRunner ??= createManifestRunner();
 
-  if (process.env.NODE_ENV === "production" || routesWatcher) return;
+  // A broken route must not prevent the watcher from starting, or fixing it would never regenerate.
+  await generateLoggingErrors(manifestRunner, { cwd, config, watch: isDev });
+
+  if (!isDev || routesWatcher) return;
 
   // Turbopack never runs webpack plugins and native file events are unreliable under it, so poll.
+  const runner = manifestRunner;
   routesWatcher = watchRoutes(
     config,
     cwd,
-    () => generateLoggingErrors({ cwd, config, scaffold: true }),
+    () => {
+      void generateLoggingErrors(runner, { cwd, config, scaffold: true, watch: true });
+    },
     { poll: true },
   );
 }
@@ -38,6 +54,8 @@ async function generateAndWatch(cwd: string, configFile: string | undefined): Pr
 export async function closeTaserWatcher(): Promise<void> {
   const watcher = routesWatcher;
   routesWatcher = undefined;
+  manifestRunner?.dispose();
+  manifestRunner = undefined;
   await watcher?.close();
 }
 

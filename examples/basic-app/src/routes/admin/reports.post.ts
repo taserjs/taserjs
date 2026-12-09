@@ -1,3 +1,4 @@
+import { openapi } from "@taserjs/openapi";
 import { t } from "@taserjs/router";
 import { created } from "@taserjs/router/reply";
 import { z } from "zod";
@@ -23,6 +24,12 @@ import { createReport } from "../../services/reports.js";
  */
 export default t
   .post("/admin/reports")
+  .meta(
+    openapi({
+      summary: "Create an admin report",
+      description: "Generates a CSV or PDF report using injected storage and auth state.",
+    }),
+  )
   .use(requirePaidPlan)
   .body(
     z.object({

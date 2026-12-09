@@ -842,6 +842,13 @@ describe("Route builder (t.get, t.post, t.put, t.delete, t.patch)", () => {
 
       // @ts-expect-error Layout-scoped middleware "/admin/*" cannot be mounted on unrelated route "/users/:id"
       t.get("/users/:id").use(adminMw);
+
+      // Postfix .meta() preserves layoutId branch safety
+      const annotatedAdminMw = adminMw.meta({ "@taserjs/openapi": [{ tags: ["Admin"] }] });
+      expect(annotatedAdminMw.layoutId).toBe("/admin/*");
+      expect(t.layout("/admin/*").use(annotatedAdminMw).middlewares).toHaveLength(1);
+      // @ts-expect-error Postfix .meta() must still block unrelated route "/public"
+      t.get("/public").use(annotatedAdminMw);
     });
 
     it("does not leak _splat into route handlers or $Infer.Params from layout-scoped middleware", () => {

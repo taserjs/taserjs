@@ -4,7 +4,7 @@ import type { FSWatcher } from "chokidar";
 
 import { version } from "../package.json" with { type: "json" };
 import { loadConfig, resolvePaths } from "./config.js";
-import { executeGenerate } from "./generator.js";
+import { createManifestRunner } from "./generator.js";
 import { watchRoutes } from "./watch.js";
 
 const HELP = `Usage: taser generate [options]
@@ -25,10 +25,17 @@ export async function runGenerate(options: {
   const cwd = options.cwd ?? process.cwd();
   const config = await loadConfig(cwd, options.config);
 
-  const generate = () => {
+  const runner = createManifestRunner();
+
+  const generate = async () => {
     const startTime = Date.now();
     try {
-      const result = executeGenerate({ cwd, config, scaffold: options.watch });
+      const result = await runner.run({
+        cwd,
+        config,
+        scaffold: options.watch,
+        watch: options.watch,
+      });
       if (!result) return;
 
       const elapsed = Date.now() - startTime;
@@ -46,7 +53,7 @@ export async function runGenerate(options: {
     }
   };
 
-  generate();
+  await generate();
   if (!options.watch) return undefined;
 
   console.log(
@@ -54,8 +61,9 @@ export async function runGenerate(options: {
   );
   const watcher = watchRoutes(config, cwd, (changedPath) => {
     console.log(styleText("dim", `Change detected in ${changedPath}, regenerating...`));
-    generate();
+    void generate();
   });
+  watcher.on("close", () => runner.dispose());
   watcher.on("error", (err) => {
     console.error(
       styleText("red", "Watcher error:"),

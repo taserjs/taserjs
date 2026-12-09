@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 
 import {
-  executeGenerate,
+  createManifestRunner,
   loadConfig,
   resolvePaths,
   type ResolvedTaserConfig,
@@ -108,9 +108,16 @@ export const taserPlugin = createUnplugin((options: TaserPluginOptions | undefin
   let root = options.cwd ? resolve(options.cwd) : process.cwd();
   let project: Promise<{ config: ResolvedTaserConfig; paths: TaserPaths }> | undefined;
   let viteConfig: unknown;
+  let viteCommand: string | undefined;
   let viteServer: ViteDevServer | undefined;
   let devHandler: Promise<ReturnType<typeof toNodeHandler> | undefined> | undefined;
   let frameworkDetected = false;
+  const manifestRunner = createManifestRunner({
+    onManifestUpdated: (updated) => {
+      devHandler = undefined;
+      if (viteServer) invalidateManifest(viteServer, updated.manifestPath);
+    },
+  });
 
   const loadProject = () =>
     (project ??= loadConfig(root, options.config).then((config) => ({
@@ -126,7 +133,7 @@ export const taserPlugin = createUnplugin((options: TaserPluginOptions | undefin
   async function regenerate(isDev: boolean): Promise<void> {
     try {
       const { config, paths } = await loadProject();
-      executeGenerate({ cwd: root, config, scaffold: isDev });
+      await manifestRunner.run({ cwd: root, config, scaffold: isDev, watch: isDev });
       devHandler = undefined;
       if (viteServer) invalidateManifest(viteServer, paths.manifestFile);
     } catch (error) {
@@ -181,10 +188,14 @@ export const taserPlugin = createUnplugin((options: TaserPluginOptions | undefin
     name: "taserjs:plugin",
 
     async buildStart() {
-      await regenerate(meta.framework === "vite");
+      await regenerate(meta.framework === "vite" && viteCommand !== "build");
 
       const { config } = await loadProject();
       if (isServerMode({ options, config, viteConfig })) await emitShim();
+    },
+
+    buildEnd() {
+      manifestRunner.dispose();
     },
 
     async watchChange(file) {
@@ -196,6 +207,7 @@ export const taserPlugin = createUnplugin((options: TaserPluginOptions | undefin
       nitro: nitroHook,
 
       async config(userConfig: any, env?: { command: string }) {
+        viteCommand = env?.command;
         if (!options.cwd && userConfig.root) setRoot(resolve(userConfig.root));
         viteConfig = { ...userConfig, plugins: await settlePlugins(userConfig.plugins) };
         frameworkDetected ||= detectFullStack(viteConfig, true);

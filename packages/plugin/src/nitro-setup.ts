@@ -1,4 +1,4 @@
-import { executeGenerate, loadConfig, resolvePaths, watchRoutes } from "@taserjs/cli";
+import { createManifestRunner, loadConfig, resolvePaths, watchRoutes } from "@taserjs/cli";
 import { resolve } from "pathe";
 
 import {
@@ -30,12 +30,13 @@ async function applyTaserNitro(nitro: any, options: TaserPluginOptions): Promise
   const paths = resolvePaths(config, cwd);
   const isDev = Boolean(nitro.options.dev);
   const syncRouting = () => nitro.routing?.sync?.();
+  const runner = createManifestRunner({ onManifestUpdated: () => syncRouting() });
 
   // Host detection is deferred to render time so a server file added later is picked up.
   const hostImport = () =>
     absoluteHostImport(detectHostServer(paths.serverDir, cwd, options.serverEntry));
 
-  executeGenerate({ cwd, config, scaffold: isDev });
+  await runner.run({ cwd, config, scaffold: isDev, watch: isDev });
 
   nitro.options.virtual ??= {};
   nitro.options.virtual[NITRO_HANDLER_ID] = () =>
@@ -58,12 +59,16 @@ async function applyTaserNitro(nitro: any, options: TaserPluginOptions): Promise
   if (!isDev) return;
 
   const watcher = watchRoutes(config, cwd, () => {
-    try {
-      executeGenerate({ cwd, config, scaffold: true });
-      syncRouting();
-    } catch (error) {
-      console.error(`[taserjs] Route generation warning: ${(error as Error).message}`);
-    }
+    void runner
+      .run({ cwd, config, scaffold: true, watch: true })
+      .then(() => syncRouting())
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`[taserjs] Route generation warning: ${message}`);
+      });
   });
-  nitro.hooks.hook("close", () => watcher.close());
+  nitro.hooks.hook("close", () => {
+    runner.dispose();
+    return watcher.close();
+  });
 }

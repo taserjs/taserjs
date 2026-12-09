@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@taserjs/client": "workspace:*",
+    "@taserjs/openapi": "workspace:*",
     "@taserjs/router": "workspace:*",
     "@taserjs/runtime": "workspace:*",
     "zod": "^4.6.7"

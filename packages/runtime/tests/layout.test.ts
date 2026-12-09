@@ -1,9 +1,9 @@
+import { middleware } from "@taserjs/router";
 import { describe, it, expect } from "vitest";
 
 import { resolveMiddlewares, resolveMiddleware } from "../src/layout.js";
 import type {
   LayoutDefinition,
-  MiddlewareDefinition,
   MiddlewareHandler,
   RouteDefinition,
   RouteManifest,
@@ -18,13 +18,13 @@ describe("Layout resolver (packages/runtime/src/layout.ts)", () => {
     const rootLayout: LayoutDefinition = {
       kind: "layout",
       path: "/*",
-      middlewares: [{ kind: "middleware", handler: mwRoot }],
+      middlewares: [middleware(mwRoot)],
     };
 
     const adminLayout: LayoutDefinition = {
       kind: "layout",
       path: "/admin/*",
-      middlewares: [{ kind: "middleware", handler: mwAdmin }],
+      middlewares: [middleware(mwAdmin)],
     };
 
     const manifest: RouteManifest = {
@@ -39,7 +39,7 @@ describe("Layout resolver (packages/runtime/src/layout.ts)", () => {
       kind: "route",
       method: "GET",
       path: "/admin/dashboard",
-      middlewares: [{ kind: "middleware", handler: mwRoute }],
+      middlewares: [middleware(mwRoute)],
       handler: async () => new Response("ok"),
     };
 
@@ -66,19 +66,15 @@ describe("Layout resolver (packages/runtime/src/layout.ts)", () => {
       kind: "layout",
       path: "/*",
       middlewares: [
-        {
-          kind: "middleware",
-          handler: mwRoot,
-          schemas: {
-            query: {
-              "~standard": {
-                version: 1,
-                vendor: "test",
-                validate: (v: unknown) => ({ value: v }),
-              },
+        middleware()
+          .query({
+            "~standard": {
+              version: 1,
+              vendor: "test",
+              validate: (v: unknown) => ({ value: v }),
             },
-          },
-        },
+          })
+          .handler(mwRoot),
       ],
     };
 
@@ -111,19 +107,15 @@ describe("Layout resolver (packages/runtime/src/layout.ts)", () => {
 
   it("resolves MiddlewareDefinition with schemas into validation middleware + handler", () => {
     const fn: MiddlewareHandler = async (_args, next) => next();
-    const mwDef: MiddlewareDefinition = {
-      kind: "middleware",
-      handler: fn,
-      schemas: {
-        query: {
-          "~standard": {
-            version: 1 as const,
-            vendor: "test",
-            validate: (v: unknown) => ({ value: v }),
-          },
+    const mwDef = middleware()
+      .query({
+        "~standard": {
+          version: 1 as const,
+          vendor: "test",
+          validate: (v: unknown) => ({ value: v }),
         },
-      },
-    };
+      })
+      .handler(fn);
 
     const routeDef: RouteDefinition = {
       kind: "route",
@@ -142,7 +134,7 @@ describe("Layout resolver (packages/runtime/src/layout.ts)", () => {
     expect(typeof resolved).toBe("function");
     expect(resolved).not.toBe(fn);
 
-    const plainDef: MiddlewareDefinition = { kind: "middleware", handler: fn };
+    const plainDef = middleware(fn);
     expect(resolveMiddleware(plainDef)).toBe(fn);
   });
 });
