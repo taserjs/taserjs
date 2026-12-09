@@ -146,6 +146,7 @@ export const docsOpenGraphDescriptions: Record<string, string> = {
     "Complete API reference for @taserjs/client: createClient options, fetch interop, formBody utilities, and end-to-end TypeScript types.",
   "reference/plugin":
     "API reference for @taserjs/plugin across Vite, Next.js, Nitro, Webpack, Rspack, Rollup, Rolldown, and Esbuild.",
+  "reference/openapi": "OpenAPI 3.1 generation and Scalar API reference for @taserjs/openapi.",
   "reference/config":
     "Reference for taser generate, taserjs.config.ts, and CI typecheck workflows.",
   "reference/utils":
@@ -190,6 +191,7 @@ export const docsImageAlts: Record<string, string> = {
   "reference/router-api": "Taser.js Docs: @taserjs/router API Reference",
   "reference/client-api": "Taser.js Docs: @taserjs/client API Reference",
   "reference/plugin": "Taser.js Docs: @taserjs/plugin and Bundlers Reference",
+  "reference/openapi": "Taser.js Docs: @taserjs/openapi OpenAPI 3.1 and Scalar Reference",
   "reference/config": "Taser.js Docs: Config and taser generate Reference",
   "reference/utils": "Taser.js Docs: @taserjs/utils Error Classes and Primitives",
   "reference/troubleshooting": "Taser.js Docs: Troubleshooting Errors and Responses",

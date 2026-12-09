@@ -2,7 +2,6 @@ import { rmSync } from "node:fs";
 
 import { writeIfChanged, type TaserPlugin } from "@taserjs/cli";
 import type { RouteManifest, TaserDefinition } from "@taserjs/runtime";
-import { isProduction } from "@taserjs/utils";
 import { createJiti } from "jiti";
 import type { OpenAPIV3_1 } from "openapi-types";
 import { join } from "pathe";
@@ -18,7 +17,7 @@ import { generateOpenApi } from "./generator.js";
 import type { ScalarOptions } from "./runtime.js";
 
 export interface OpenApiOptions {
-  /** Enable/disable both OpenAPI generation and runtime endpoints. Defaults to `!isProduction()`. */
+  /** Enable/disable both OpenAPI generation and runtime endpoints. Defaults to `true`. */
   readonly enabled?: boolean | (() => boolean) | undefined;
   /** Shorthand for `info.title`. */
   readonly title?: string | undefined;
@@ -43,7 +42,7 @@ export interface OpenApiOptions {
 function isEnabled(option: OpenApiOptions["enabled"]): boolean {
   if (typeof option === "function") return Boolean(option());
   if (typeof option === "boolean") return option;
-  return !isProduction();
+  return true;
 }
 
 function resolveInfo(options: OpenApiOptions): OpenAPIV3_1.InfoObject {

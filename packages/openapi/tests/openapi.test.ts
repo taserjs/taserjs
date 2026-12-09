@@ -324,6 +324,24 @@ describe("@taserjs/openapi end-to-end", () => {
     runner.dispose();
   }, 30_000);
 
+  it("defaults enabled to true regardless of NODE_ENV", async () => {
+    const cwd = makeTempApp();
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const config = resolveConfig({
+        plugins: [openapi({ title: "Default Enabled API", version: "1.0.0" })],
+      });
+      const runner = createManifestRunner();
+      const result = await runner.run({ cwd, config, watch: false });
+      expect(existsSync(join(cwd, "src/.taserjs/openapi.json"))).toBe(true);
+      expect(existsSync(join(cwd, "src/.taserjs/openapi.gen.ts"))).toBe(true);
+      expect(result!.generateResult.content).toContain("openApiRuntimePlugin");
+      runner.dispose();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
+
   it("avoids double-prefixing paths when servers already include basePath", async () => {
     const out = await generateOpenApi({
       taser: t.app({ basePath: "/api" }),
@@ -891,5 +909,47 @@ export default t.get("/public/:id").handler(({ req }) => ok({ id: req.params.id 
       },
     });
     expect(noSchemasOut.document.components).toBeUndefined();
+  });
+
+  it("shallow-merges plain-object .body() schemas across middleware and route (inner wins per property)", async () => {
+    const tenantBodyMw = t
+      .middleware()
+      .body(z.object({ tenantId: z.string(), title: z.number() }))
+      .handler(async (_args, next) => next());
+
+    const out = await generateOpenApi({
+      manifest: {
+        routes: {
+          "/reports": {
+            POST: {
+              layouts: [],
+              route: t
+                .post("/reports")
+                .use(tenantBodyMw)
+                .body(z.object({ title: z.string(), urgent: z.boolean().optional() }))
+                .handler(() => ok({ created: true })),
+            },
+          },
+        },
+      },
+    });
+
+    const postOp = out.document.paths?.["/reports"]?.post as any;
+    expect(postOp.requestBody).toEqual({
+      required: true,
+      content: {
+        "application/json": {
+          schema: {
+            type: "object",
+            properties: {
+              tenantId: { type: "string" },
+              title: { type: "string" },
+              urgent: { type: "boolean" },
+            },
+            required: ["tenantId", "title"],
+          },
+        },
+      },
+    });
   });
 });

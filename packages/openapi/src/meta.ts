@@ -64,7 +64,7 @@ function dedupeStrings(items: readonly string[]): string[] {
   return [...new Set(items)];
 }
 
-function dedupeObjects<T>(items: readonly T[]): T[] {
+export function dedupeObjects<T>(items: readonly T[]): T[] {
   const seen = new Set<string>();
   const out: T[] = [];
   for (const item of items) {

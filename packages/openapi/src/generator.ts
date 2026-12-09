@@ -15,7 +15,12 @@ import {
   VALIDATION_ERROR_SCHEMA,
   VALIDATION_ERROR_SCHEMA_NAME,
 } from "./constants.js";
-import { collectChainMeta, type OpenApiMeta, type OpenApiResponseMeta } from "./meta.js";
+import {
+  collectChainMeta,
+  dedupeObjects,
+  type OpenApiMeta,
+  type OpenApiResponseMeta,
+} from "./meta.js";
 import {
   createTsAnalyzer,
   getHandlerReturnType,
@@ -201,6 +206,51 @@ async function convertSchema(
   return result.schema as OpenAPIV3_1.SchemaObject;
 }
 
+type BodyEntry = { schema: OpenAPIV3_1.SchemaObject; mode?: string | undefined };
+
+function isInlineObjectSchema(schema: OpenAPIV3_1.SchemaObject): boolean {
+  return Boolean(
+    schema.properties &&
+    !("$ref" in schema && schema.$ref) &&
+    !schema.allOf &&
+    !schema.oneOf &&
+    !schema.anyOf &&
+    (schema.type === undefined || schema.type === "object"),
+  );
+}
+
+function mergeBodyEntries(prev: BodyEntry, next: BodyEntry): BodyEntry {
+  const prevMode = prev.mode ?? "json";
+  const nextMode = next.mode ?? "json";
+  if (
+    (next.mode !== undefined && nextMode !== prevMode) ||
+    !isInlineObjectSchema(prev.schema) ||
+    !isInlineObjectSchema(next.schema)
+  ) {
+    return next;
+  }
+
+  const required = new Set(Array.isArray(prev.schema.required) ? prev.schema.required : []);
+  const nextRequired = new Set(Array.isArray(next.schema.required) ? next.schema.required : []);
+  for (const key of Object.keys(next.schema.properties ?? {})) {
+    if (nextRequired.has(key)) required.add(key);
+    else required.delete(key);
+  }
+
+  const { required: _prevReq, ...prevRest } = prev.schema;
+  const { required: _nextReq, ...nextRest } = next.schema;
+  return {
+    mode: next.mode ?? prev.mode,
+    schema: {
+      ...prevRest,
+      ...nextRest,
+      type: "object",
+      properties: { ...prev.schema.properties, ...next.schema.properties },
+      ...(required.size > 0 ? { required: [...required] } : {}),
+    },
+  };
+}
+
 async function resolveInputSchemas(
   chain: readonly ChainHolder[],
   components: OpenAPIV3_1.ComponentsObject,
@@ -251,7 +301,9 @@ async function resolveInputSchemas(
         else queryRequired.delete(key);
       }
     }
-    if (item.body) bodyEntry = item.body;
+    if (item.body) {
+      bodyEntry = bodyEntry ? mergeBodyEntries(bodyEntry, item.body) : item.body;
+    }
   }
 
   return { paramProps, queryProps, queryRequired, bodyEntry };
@@ -313,16 +365,128 @@ function ensureValidationErrorRef(
 }
 
 function mergeSchemaUnion(schemas: readonly OpenAPIV3_1.SchemaObject[]): OpenAPIV3_1.SchemaObject {
-  const unique: OpenAPIV3_1.SchemaObject[] = [];
-  const seen = new Set<string>();
-  for (const schema of schemas) {
-    const key = JSON.stringify(schema);
-    if (!seen.has(key)) {
-      seen.add(key);
-      unique.push(schema);
+  const unique = dedupeObjects(schemas);
+  return unique.length === 1 ? unique[0]! : { anyOf: unique };
+}
+
+function applyTsInferredResponses(
+  responses: Record<string, OpenAPIV3_1.ResponseObject>,
+  args: {
+    analyzer: TsAnalyzerContext;
+    canonicalPath: string;
+    methodKey: string;
+    layoutIds: readonly string[];
+    components: OpenAPIV3_1.ComponentsObject;
+  },
+): void {
+  const { analyzer, canonicalPath, methodKey, layoutIds, components } = args;
+  const members: UnwrappedTypedResponse[] = [];
+  const handlerReturnType = getHandlerReturnType(analyzer, canonicalPath, methodKey);
+  if (handlerReturnType) {
+    members.push(...unwrapTypedResponseMembers(handlerReturnType, analyzer.checker));
+  }
+  for (const mwType of getMiddlewareReturnTypes(analyzer, canonicalPath, methodKey, layoutIds)) {
+    members.push(
+      ...unwrapTypedResponseMembers(mwType, analyzer.checker, { includeUntypedFallback: false }),
+    );
+  }
+  if (members.length === 0) return;
+
+  const grouped = new Map<
+    string,
+    { redirect: boolean; byMediaType: Map<string, OpenAPIV3_1.SchemaObject[]> }
+  >();
+
+  for (const member of members) {
+    if (responses[member.status]) continue;
+    let bucket = grouped.get(member.status);
+    if (!bucket) {
+      bucket = { redirect: false, byMediaType: new Map() };
+      grouped.set(member.status, bucket);
+    }
+
+    if (member.format === "redirect") {
+      bucket.redirect = true;
+      continue;
+    }
+    if (NO_CONTENT_STATUSES.has(member.status)) continue;
+
+    const mediaType = formatToMediaType(member.format);
+    if (!mediaType || !member.payloadType) continue;
+
+    const schema = analyzer.convertType(
+      member.payloadType,
+      components,
+      `${methodKey} ${canonicalPath}`,
+    );
+    if (!schema) continue;
+
+    const list = bucket.byMediaType.get(mediaType) ?? [];
+    list.push(schema);
+    bucket.byMediaType.set(mediaType, list);
+  }
+
+  for (const [status, bucket] of grouped) {
+    if (bucket.redirect && bucket.byMediaType.size === 0) {
+      responses[status] = { description: `Redirect (${status})` };
+      continue;
+    }
+    const content: Record<string, OpenAPIV3_1.MediaTypeObject> = {};
+    for (const [mediaType, schemas] of bucket.byMediaType) {
+      content[mediaType] = { schema: mergeSchemaUnion(schemas) };
+    }
+    responses[status] = {
+      description: defaultStatusDescription(status),
+      ...(Object.keys(content).length > 0 ? { content } : {}),
+    };
+  }
+}
+
+function applyMetaResponses(
+  responses: Record<string, OpenAPIV3_1.ResponseObject>,
+  resolvedMetaResponses: readonly (readonly [
+    string,
+    OpenAPIV3_1.ResponseObject | OpenApiResponseMeta,
+    OpenAPIV3_1.SchemaObject | undefined,
+  ])[],
+): void {
+  for (const [status, rawRes, convertedSchema] of resolvedMetaResponses) {
+    const metaRes = rawRes as OpenApiResponseMeta;
+    const rawObj = rawRes as OpenAPIV3_1.ResponseObject;
+    const existing = responses[status];
+
+    if (existing) {
+      responses[status] = {
+        ...existing,
+        ...(metaRes.description !== undefined ? { description: metaRes.description } : {}),
+        ...(rawObj.headers ? { headers: { ...existing.headers, ...rawObj.headers } } : {}),
+        ...(rawObj.links ? { links: { ...existing.links, ...rawObj.links } } : {}),
+        ...(!existing.content && convertedSchema && !NO_CONTENT_STATUSES.has(status)
+          ? { content: { "application/json": { schema: convertedSchema } } }
+          : !existing.content && rawObj.content
+            ? { content: rawObj.content }
+            : {}),
+      };
+      continue;
+    }
+
+    if (convertedSchema && !NO_CONTENT_STATUSES.has(status)) {
+      responses[status] = {
+        description: metaRes.description ?? defaultStatusDescription(status),
+        ...(metaRes.headers ? { headers: metaRes.headers } : {}),
+        ...(metaRes.links ? { links: metaRes.links } : {}),
+        content: { "application/json": { schema: convertedSchema } },
+      };
+    } else {
+      const { schema: _ignored, ...rest } = rawObj as OpenAPIV3_1.ResponseObject & {
+        schema?: unknown;
+      };
+      responses[status] = {
+        ...rest,
+        description: rawObj.description ?? defaultStatusDescription(status),
+      };
     }
   }
-  return unique.length === 1 ? unique[0]! : { anyOf: unique };
 }
 
 async function buildResponses(args: {
@@ -383,67 +547,13 @@ async function buildResponses(args: {
 
   // 2. TypeScript HandlerReturn + MiddlewareReturn fill unannotated statuses (combining multi-branch unions via anyOf)
   if (analyzer) {
-    const members: UnwrappedTypedResponse[] = [];
-    const handlerReturnType = getHandlerReturnType(analyzer, canonicalPath, methodKey);
-    if (handlerReturnType) {
-      members.push(...unwrapTypedResponseMembers(handlerReturnType, analyzer.checker));
-    }
-    for (const mwType of getMiddlewareReturnTypes(analyzer, canonicalPath, methodKey, layoutIds)) {
-      members.push(
-        ...unwrapTypedResponseMembers(mwType, analyzer.checker, { includeUntypedFallback: false }),
-      );
-    }
-
-    if (members.length > 0) {
-      const grouped = new Map<
-        string,
-        { redirect: boolean; byMediaType: Map<string, OpenAPIV3_1.SchemaObject[]> }
-      >();
-
-      for (const member of members) {
-        if (responses[member.status]) continue;
-        let bucket = grouped.get(member.status);
-        if (!bucket) {
-          bucket = { redirect: false, byMediaType: new Map() };
-          grouped.set(member.status, bucket);
-        }
-
-        if (member.format === "redirect") {
-          bucket.redirect = true;
-          continue;
-        }
-        if (NO_CONTENT_STATUSES.has(member.status)) continue;
-
-        const mediaType = formatToMediaType(member.format);
-        if (!mediaType || !member.payloadType) continue;
-
-        const schema = analyzer.convertType(
-          member.payloadType,
-          components,
-          `${methodKey} ${canonicalPath}`,
-        );
-        if (!schema) continue;
-
-        const list = bucket.byMediaType.get(mediaType) ?? [];
-        list.push(schema);
-        bucket.byMediaType.set(mediaType, list);
-      }
-
-      for (const [status, bucket] of grouped) {
-        if (bucket.redirect && bucket.byMediaType.size === 0) {
-          responses[status] = { description: `Redirect (${status})` };
-          continue;
-        }
-        const content: Record<string, OpenAPIV3_1.MediaTypeObject> = {};
-        for (const [mediaType, schemas] of bucket.byMediaType) {
-          content[mediaType] = { schema: mergeSchemaUnion(schemas) };
-        }
-        responses[status] = {
-          description: defaultStatusDescription(status),
-          ...(Object.keys(content).length > 0 ? { content } : {}),
-        };
-      }
-    }
+    applyTsInferredResponses(responses, {
+      analyzer,
+      canonicalPath,
+      methodKey,
+      layoutIds,
+      components,
+    });
   }
 
   // 3. Automatic 422 response when any input schema (.params/.query/.body) exists in the chain
@@ -465,43 +575,7 @@ async function buildResponses(args: {
   }
 
   // 4. Merge explicit .meta(openapi({ responses })) — enrich existing statuses and add new ones
-  for (const [status, rawRes, convertedSchema] of resolvedMetaResponses) {
-    const metaRes = rawRes as OpenApiResponseMeta;
-    const rawObj = rawRes as OpenAPIV3_1.ResponseObject;
-    const existing = responses[status];
-
-    if (existing) {
-      responses[status] = {
-        ...existing,
-        ...(metaRes.description !== undefined ? { description: metaRes.description } : {}),
-        ...(rawObj.headers ? { headers: { ...existing.headers, ...rawObj.headers } } : {}),
-        ...(rawObj.links ? { links: { ...existing.links, ...rawObj.links } } : {}),
-        ...(!existing.content && convertedSchema && !NO_CONTENT_STATUSES.has(status)
-          ? { content: { "application/json": { schema: convertedSchema } } }
-          : !existing.content && rawObj.content
-            ? { content: rawObj.content }
-            : {}),
-      };
-      continue;
-    }
-
-    if (convertedSchema && !NO_CONTENT_STATUSES.has(status)) {
-      responses[status] = {
-        description: metaRes.description ?? defaultStatusDescription(status),
-        ...(metaRes.headers ? { headers: metaRes.headers } : {}),
-        ...(metaRes.links ? { links: metaRes.links } : {}),
-        content: { "application/json": { schema: convertedSchema } },
-      };
-    } else {
-      const { schema: _ignored, ...rest } = rawObj as OpenAPIV3_1.ResponseObject & {
-        schema?: unknown;
-      };
-      responses[status] = {
-        ...rest,
-        description: rawObj.description ?? defaultStatusDescription(status),
-      };
-    }
-  }
+  applyMetaResponses(responses, resolvedMetaResponses);
 
   // 5. Default 500 response when onError is configured
   if (hasOnError && !responses["500"]) {
