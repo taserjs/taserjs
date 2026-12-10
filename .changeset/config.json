@@ -11,6 +11,7 @@
       "@taserjs/utils",
       "@taserjs/client",
       "@taserjs/tanstack-query",
+      "@taserjs/openapi",
       "create-taserjs"
     ]
   ],
