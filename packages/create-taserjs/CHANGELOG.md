@@ -1,5 +1,11 @@
 # create-taserjs
 
+## 0.3.5
+
+### Patch Changes
+
+- a373b5a: Scaffold Vitest configuration, `vitest` devDependency, `test`/`test:watch` scripts, and a starter route test under `tests/` mirroring `serverDir`.
+
 ## 0.3.4
 
 No changes in this release.

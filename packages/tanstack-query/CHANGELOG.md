@@ -1,5 +1,11 @@
 # @taserjs/tanstack-query
 
+## 0.3.5
+
+### Patch Changes
+
+- @taserjs/client@0.3.5
+
 ## 0.3.4
 
 ### Patch Changes
