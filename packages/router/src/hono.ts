@@ -33,8 +33,16 @@ function adoptDownstreamResponse(c: Context, downstream: Response): void {
   }
 }
 
-export function hono<R extends ValidMiddlewareReturn = Promise<Response>>(
-  honoMw: HonoMiddlewareHandler,
+/** Typed responses from the Hono middleware callback and `refine`, excluding untyped passthroughs. */
+type HonoTypedResponses<TMw extends HonoMiddlewareHandler, R> =
+  | ExtractTypedResponses<Awaited<ReturnType<TMw>>>
+  | ExtractTypedResponses<Awaited<R>>;
+
+export function hono<
+  Mw extends HonoMiddlewareHandler = HonoMiddlewareHandler,
+  R extends ValidMiddlewareReturn = Promise<Response>,
+>(
+  honoMw: Mw,
   refine?: (c: Context, next: NextFunction) => R,
 ): MiddlewareDefinition<
   DistributeServices<Awaited<R>>,
@@ -44,7 +52,7 @@ export function hono<R extends ValidMiddlewareReturn = Promise<Response>>(
   unknown,
   undefined,
   {},
-  ExtractTypedResponses<Awaited<R>>
+  HonoTypedResponses<Mw, R>
 > {
   return createMiddlewareDefinition(async (args, next) => {
     const c = getOrCreateHonoContext(args.req, args.ctx as Record<string, unknown>);

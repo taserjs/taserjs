@@ -97,7 +97,7 @@ function hasManifestPatches(results: readonly PluginGenerateResult[]): boolean {
 }
 
 async function runPlugins(
-  options: ExecuteGenerateOptions,
+  options: ExecuteGenerateOptions & { isCurrent?: (() => boolean) | undefined },
   baseResult: ExecuteGenerateResult,
 ): Promise<PluginRunResult> {
   const { config } = options;
@@ -105,17 +105,27 @@ async function runPlugins(
 
   const cwd = options.cwd ?? process.cwd();
   const paths = resolvePaths(config, cwd);
-  const rawResults = await Promise.all(
+  const settled = await Promise.allSettled(
     config.plugins.map((plugin) =>
-      plugin.generate?.({
-        scanResult: baseResult.scanResult,
-        config,
-        paths,
-        cwd,
-      }),
+      Promise.resolve().then(() =>
+        plugin.generate?.({
+          scanResult: baseResult.scanResult,
+          config,
+          paths,
+          cwd,
+        }),
+      ),
     ),
   );
-  const results = rawResults.filter((r): r is PluginGenerateResult => Boolean(r));
+  const rejected = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (rejected) throw rejected.reason;
+
+  const results = settled
+    .map((r) => (r as PromiseFulfilledResult<PluginGenerateResult | void>).value)
+    .filter((r): r is PluginGenerateResult => Boolean(r));
+  if (options.isCurrent && !options.isCurrent()) {
+    return { results, generateResult: null };
+  }
   const updated = generateManifest(baseResult.scanResult, config, cwd, results);
 
   return {
@@ -159,6 +169,7 @@ export function createManifestRunner(runnerOptions: ManifestRunnerOptions = {}):
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<void> = Promise.resolve();
   let lastPluginResults: PluginGenerateResult[] | undefined;
+  let generation = 0;
   let disposed = false;
 
   const handlePluginError =
@@ -172,11 +183,16 @@ export function createManifestRunner(runnerOptions: ManifestRunnerOptions = {}):
     async run(options) {
       if (disposed) return null;
 
+      const hasPlugins = options.config.plugins.length > 0;
       const baseResult = executeGenerate({
         ...options,
-        pluginResults: options.watch ? lastPluginResults : undefined,
+        pluginResults: options.watch && hasPlugins ? lastPluginResults : undefined,
       });
-      if (!baseResult || options.config.plugins.length === 0) return baseResult;
+      if (!baseResult) return null;
+      if (!hasPlugins) {
+        lastPluginResults = undefined;
+        return baseResult;
+      }
 
       if (!options.watch) {
         const { results, generateResult } = await runPlugins(options, baseResult);
@@ -184,12 +200,17 @@ export function createManifestRunner(runnerOptions: ManifestRunnerOptions = {}):
         return generateResult ? { scanResult: baseResult.scanResult, generateResult } : baseResult;
       }
 
+      const runGeneration = ++generation;
       clearTimeout(timer);
       timer = setTimeout(() => {
         running = running.then(async () => {
-          if (disposed) return;
+          if (disposed || runGeneration !== generation) return;
           try {
-            const { results, generateResult } = await runPlugins(options, baseResult);
+            const { results, generateResult } = await runPlugins(
+              { ...options, isCurrent: () => !disposed && runGeneration === generation },
+              baseResult,
+            );
+            if (disposed || runGeneration !== generation) return;
             lastPluginResults = results;
             if (generateResult?.manifestWritten && runnerOptions.onManifestUpdated) {
               await runnerOptions.onManifestUpdated(generateResult);

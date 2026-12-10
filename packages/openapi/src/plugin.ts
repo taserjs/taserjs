@@ -55,6 +55,20 @@ function resolveInfo(options: OpenApiOptions): OpenAPIV3_1.InfoObject {
   };
 }
 
+/** Rejects function-valued `scalar` options that `JSON.stringify` would drop. */
+function assertSerializableScalarOptions(scalar: ScalarOptions | undefined): void {
+  if (!scalar) return;
+  const unsupported = Object.entries(scalar)
+    .filter(([, value]) => typeof value === "function")
+    .map(([key]) => key);
+  if (unsupported.length === 0) return;
+  throw new Error(
+    `[taserjs/openapi] options.scalar cannot contain function-valued options because the runtime ` +
+      `module is generated as source code: ${unsupported.join(", ")}. Configure them on ` +
+      `serveOpenApi() directly, or remove them.`,
+  );
+}
+
 function renderRuntimeModule(options: OpenApiOptions): string {
   const serveOptions = {
     specPath: options.specPath ?? DEFAULT_SPEC_PATH,
@@ -87,6 +101,8 @@ export function openapi(options: OpenApiOptions = {}): TaserPlugin {
         rmSync(runtimeGenFile, { force: true });
         return;
       }
+
+      assertSerializableScalarOptions(options.scalar);
 
       const jiti = createJiti(ctx.cwd, { moduleCache: false });
       const manifestMod = (await jiti.import(ctx.paths.manifestFile)) as {

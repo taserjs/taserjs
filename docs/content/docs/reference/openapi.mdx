@@ -387,13 +387,16 @@ inferred content:
 
 The automatic 422 references `#/components/schemas/ValidationError`, matching
 `@taserjs/runtime`'s validation error envelope. If a user-defined schema already occupies that
-name, the generated reference is renamed to `TaserValidationError`. The component is omitted from
-the document entirely when no route needs it.
+name, the envelope is registered under the first free `TaserValidationError`, `TaserValidationError2`,
+… name instead, so the user schema is never overwritten. When TypeScript also infers a 422 payload
+from the handler or middleware returns, both reachable shapes are advertised as an `anyOf`. The
+component is omitted from the document entirely when no route needs it.
 
 <Callout type="info" title="Overriding the 422 schema">
   Pass `responses: { 422: { description: "...", schema: mySchema } }` to replace the default
   envelope. A `.meta()` entry with only a `description` keeps the default `$ref` while renaming
-  the response.
+  the response. Declaring a `422` through `.returns()` is treated as the authoritative contract:
+  the automatic envelope is not added on top of it.
 </Callout>
 
 ---
@@ -401,17 +404,24 @@ the document entirely when no route needs it.
 ## 7. Paths and Parameters
 
 - `:param` becomes `{param}` with `required: true`.
-- `:param?` (optional) expands into **two** path variants — one with and one without the segment —
-  because OpenAPI 3.1 requires every path parameter to be `required: true`.
+- `:param?` (optional) expands into one variant per trailing prefix, since Hono only drops optional
+  segments from the **end** of a path: `/posts/:year?/:month?` yields `/posts`, `/posts/{year}` and
+  `/posts/{year}/{month}`. A mid-path optional (`/a/:x?/b`) is emitted present, because the omitted
+  form is not routable. Every variant keeps path parameters `required: true`, as OpenAPI 3.1 demands.
 - `*` splats become `{wildcard}` with `required: true`.
 - Paths are prefixed with the application `basePath` unless every configured server URL already
   includes it, which prevents double prefixing like `/api/api/users`.
 - `.body(schema, mode)` emits `requestBody` with `required: true` and maps `mode` to media types:
   `form` → `multipart/form-data` and `application/x-www-form-urlencoded`, `urlencoded` →
   `application/x-www-form-urlencoded`, `text` → `text/plain`, `raw` → `application/octet-stream`,
-  default → `application/json`. If multiple layers in a chain define compatible plain-object `.body()` schemas, properties shallow-merge (inner wins per key); otherwise the inner `.body()` replaces the outer one.
+  default → `application/json`. The **earliest** parser in the chain owns the wire format, because
+  it is the one that reads the raw request. If multiple layers in a chain define plain-object
+  `.body()` schemas, properties shallow-merge; a property declared differently by two layers is
+  emitted as `allOf` so both validators' constraints stay visible. Otherwise the inner `.body()`
+  replaces the outer one.
 - Path and query parameter schemas come from the chain's `.params()` and `.query()` schemas
-  (input semantics). Inner definitions override outer ones per property.
+  (input semantics). Inner definitions override outer ones per property. A query field stays
+  `required: true` if **any** layer requires it, because every layer validates the raw query.
 
 ---
 

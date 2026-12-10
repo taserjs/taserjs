@@ -71,7 +71,7 @@ interface ExpandedPath {
 }
 
 const STANDARD_SCHEMA_OPTS = { unrepresentable: "any" } as const;
-const METHOD_ORDER = ["get", "post", "put", "patch", "delete", "options", "head", "trace", "query"];
+const METHOD_ORDER = ["get", "post", "put", "patch", "delete", "options", "head", "trace"];
 
 function resolveEffectiveBasePath(
   rawBasePath: string | undefined,
@@ -92,39 +92,43 @@ function resolveEffectiveBasePath(
   return allServersIncludeBase ? "" : basePath;
 }
 
-/**
- * Expands a Taser canonical path into one or more OpenAPI 3.1 compliant paths.
- * Optional segments (`:param?`) expand into both omitted and present variants so every
- * emitted `in: "path"` parameter satisfies OpenAPI 3.1's mandatory `required: true` rule.
- */
+/** Expands trailing `:param?` segments as prefixes (matching Hono) so every path param is `required: true`. */
 function expandOpenApiPaths(basePath: string, canonicalPath: string): ExpandedPath[] {
   const segments = canonicalPath.split("/").filter(Boolean);
-  let variants: Array<{ parts: string[]; params: PathParamRef[] }> = [{ parts: [], params: [] }];
 
-  for (const seg of segments) {
-    if (seg === "*") {
-      variants = variants.map((v) => ({
-        parts: [...v.parts, "{wildcard}"],
-        params: [...v.params, { name: "wildcard", sourceName: "*" }],
-      }));
-    } else if (seg.startsWith(":") && seg.endsWith("?")) {
-      const name = seg.slice(1, -1);
-      variants = variants.flatMap((v) => [
-        v,
-        {
-          parts: [...v.parts, `{${name}}`],
-          params: [...v.params, { name, sourceName: name }],
-        },
-      ]);
-    } else if (seg.startsWith(":")) {
-      const name = seg.slice(1);
-      variants = variants.map((v) => ({
-        parts: [...v.parts, `{${name}}`],
-        params: [...v.params, { name, sourceName: name }],
-      }));
-    } else {
-      variants = variants.map((v) => ({ ...v, parts: [...v.parts, seg] }));
+  let trailingOptional = 0;
+  for (let index = segments.length - 1; index >= 0; index -= 1) {
+    const segment = segments[index]!;
+    if (!(segment.startsWith(":") && segment.endsWith("?"))) break;
+    trailingOptional += 1;
+  }
+
+  const mandatory = segments.slice(0, segments.length - trailingOptional);
+  const trailing = segments.slice(segments.length - trailingOptional);
+  const variants: Array<{ parts: string[]; params: PathParamRef[] }> = [];
+
+  for (let included = 0; included <= trailing.length; included += 1) {
+    const parts: string[] = [];
+    const params: PathParamRef[] = [];
+
+    for (const seg of [...mandatory, ...trailing.slice(0, included)]) {
+      if (seg === "*") {
+        parts.push("{wildcard}");
+        params.push({ name: "wildcard", sourceName: "*" });
+      } else if (seg.startsWith(":") && seg.endsWith("?")) {
+        const name = seg.slice(1, -1);
+        parts.push(`{${name}}`);
+        params.push({ name, sourceName: name });
+      } else if (seg.startsWith(":")) {
+        const name = seg.slice(1);
+        parts.push(`{${name}}`);
+        params.push({ name, sourceName: name });
+      } else {
+        parts.push(seg);
+      }
     }
+
+    variants.push({ parts, params });
   }
 
   return variants.map((v) => {
@@ -193,6 +197,16 @@ function collectRouteChain(manifest: RouteManifest, entry: RouteManifestEntry): 
   return chain;
 }
 
+function derefLocalSchema(
+  schema: OpenAPIV3_1.SchemaObject | undefined,
+  components: OpenAPIV3_1.ComponentsObject,
+): OpenAPIV3_1.SchemaObject | undefined {
+  if (!schema || !("$ref" in schema) || typeof schema.$ref !== "string") return schema;
+  const prefix = "#/components/schemas/";
+  if (!schema.$ref.startsWith(prefix)) return schema;
+  const resolved = components.schemas?.[schema.$ref.slice(prefix.length)];
+  return (resolved as OpenAPIV3_1.SchemaObject | undefined) ?? schema;
+}
 async function convertSchema(
   schema: StandardSchemaV1,
   io: "input" | "output",
@@ -219,33 +233,52 @@ function isInlineObjectSchema(schema: OpenAPIV3_1.SchemaObject): boolean {
   );
 }
 
-function mergeBodyEntries(prev: BodyEntry, next: BodyEntry): BodyEntry {
-  const prevMode = prev.mode ?? "json";
-  const nextMode = next.mode ?? "json";
-  if (
-    (next.mode !== undefined && nextMode !== prevMode) ||
-    !isInlineObjectSchema(prev.schema) ||
-    !isInlineObjectSchema(next.schema)
-  ) {
-    return next;
+function schemaFingerprint(schema: unknown): string {
+  return JSON.stringify(schema ?? null);
+}
+
+/** Merges object properties; conflicting schemas emit `allOf` to satisfy both runtime validators. */
+function mergePropertySchemas(
+  prev: OpenAPIV3_1.SchemaObject,
+  next: OpenAPIV3_1.SchemaObject,
+): Record<string, OpenAPIV3_1.SchemaObject> {
+  const prevProps = prev.properties ?? {};
+  const merged: Record<string, OpenAPIV3_1.SchemaObject> = { ...prevProps };
+
+  for (const [key, nextProp] of Object.entries(next.properties ?? {})) {
+    const prevProp = prevProps[key];
+    merged[key] =
+      prevProp && schemaFingerprint(prevProp) !== schemaFingerprint(nextProp)
+        ? { allOf: [prevProp, nextProp] }
+        : nextProp;
   }
 
+  return merged;
+}
+
+function mergeBodyEntries(prev: BodyEntry, next: BodyEntry): BodyEntry {
+  // Earliest parser owns the wire format.
+  const wireMode = prev.mode ?? next.mode;
+  if (!isInlineObjectSchema(prev.schema) || !isInlineObjectSchema(next.schema)) {
+    return { ...next, mode: wireMode };
+  }
+
+  // Union required fields since every layer validates the raw body.
   const required = new Set(Array.isArray(prev.schema.required) ? prev.schema.required : []);
   const nextRequired = new Set(Array.isArray(next.schema.required) ? next.schema.required : []);
-  for (const key of Object.keys(next.schema.properties ?? {})) {
-    if (nextRequired.has(key)) required.add(key);
-    else required.delete(key);
+  for (const key of nextRequired) {
+    if (next.schema.properties && key in next.schema.properties) required.add(key);
   }
 
   const { required: _prevReq, ...prevRest } = prev.schema;
   const { required: _nextReq, ...nextRest } = next.schema;
   return {
-    mode: next.mode ?? prev.mode,
+    mode: wireMode,
     schema: {
       ...prevRest,
       ...nextRest,
       type: "object",
-      properties: { ...prev.schema.properties, ...next.schema.properties },
+      properties: mergePropertySchemas(prev.schema, next.schema),
       ...(required.size > 0 ? { required: [...required] } : {}),
     },
   };
@@ -290,15 +323,17 @@ async function resolveInputSchemas(
   let bodyEntry: { schema: OpenAPIV3_1.SchemaObject; mode?: string | undefined } | undefined;
 
   for (const item of resolved) {
-    if (item.params?.properties) {
-      Object.assign(paramProps, item.params.properties);
+    const paramsSchema = derefLocalSchema(item.params, components);
+    if (paramsSchema?.properties) {
+      Object.assign(paramProps, paramsSchema.properties);
     }
-    if (item.query?.properties) {
-      const itemRequired = new Set(Array.isArray(item.query.required) ? item.query.required : []);
-      for (const [key, propSchema] of Object.entries(item.query.properties)) {
+    const querySchema = derefLocalSchema(item.query, components);
+    if (querySchema?.properties) {
+      const itemRequired = new Set(Array.isArray(querySchema.required) ? querySchema.required : []);
+      for (const [key, propSchema] of Object.entries(querySchema.properties)) {
         queryProps[key] = propSchema as OpenAPIV3_1.SchemaObject;
+        // Every layer validates raw query, so required stays additive.
         if (itemRequired.has(key)) queryRequired.add(key);
-        else queryRequired.delete(key);
       }
     }
     if (item.body) {
@@ -351,17 +386,44 @@ function hasInputSchemas(chain: readonly ChainHolder[]): boolean {
   );
 }
 
-function ensureValidationErrorRef(
-  components: OpenAPIV3_1.ComponentsObject,
-): OpenAPIV3_1.ReferenceObject {
-  const schemas = (components.schemas ??= {});
-  const existing = schemas[VALIDATION_ERROR_SCHEMA_NAME];
-  const name =
-    existing && existing !== VALIDATION_ERROR_SCHEMA
-      ? `Taser${VALIDATION_ERROR_SCHEMA_NAME}`
-      : VALIDATION_ERROR_SCHEMA_NAME;
-  schemas[name] = VALIDATION_ERROR_SCHEMA;
-  return { $ref: `#/components/schemas/${name}` };
+function pickValidationErrorSchemaName(
+  schemas: Record<string, OpenAPIV3_1.SchemaObject | OpenAPIV3_1.ReferenceObject>,
+): string {
+  if (!schemas[VALIDATION_ERROR_SCHEMA_NAME]) return VALIDATION_ERROR_SCHEMA_NAME;
+  if (schemas[VALIDATION_ERROR_SCHEMA_NAME] === VALIDATION_ERROR_SCHEMA) {
+    return VALIDATION_ERROR_SCHEMA_NAME;
+  }
+
+  for (let index = 0; ; index += 1) {
+    const suffix = index === 0 ? "" : String(index + 1);
+    const candidate = `Taser${VALIDATION_ERROR_SCHEMA_NAME}${suffix}`;
+    if (!schemas[candidate] || schemas[candidate] === VALIDATION_ERROR_SCHEMA) return candidate;
+  }
+}
+
+/** Defers resolving the 422 envelope `$ref` until all user schemas are registered. */
+function createValidationErrorRefs(): {
+  create(): OpenAPIV3_1.ReferenceObject;
+  finalize(components: OpenAPIV3_1.ComponentsObject): void;
+} {
+  const pending: OpenAPIV3_1.ReferenceObject[] = [];
+
+  return {
+    create() {
+      const ref: OpenAPIV3_1.ReferenceObject = {
+        $ref: `#/components/schemas/${VALIDATION_ERROR_SCHEMA_NAME}`,
+      };
+      pending.push(ref);
+      return ref;
+    },
+    finalize(components) {
+      if (pending.length === 0) return;
+      const schemas = (components.schemas ??= {});
+      const name = pickValidationErrorSchemaName(schemas);
+      if (!schemas[name]) schemas[name] = VALIDATION_ERROR_SCHEMA;
+      for (const ref of pending) ref.$ref = `#/components/schemas/${name}`;
+    },
+  };
 }
 
 function mergeSchemaUnion(schemas: readonly OpenAPIV3_1.SchemaObject[]): OpenAPIV3_1.SchemaObject {
@@ -499,6 +561,7 @@ async function buildResponses(args: {
   hasOnError: boolean;
   analyzer?: TsAnalyzerContext | undefined;
   components: OpenAPIV3_1.ComponentsObject;
+  createValidationErrorRef: () => OpenAPIV3_1.ReferenceObject;
 }): Promise<Record<string, OpenAPIV3_1.ResponseObject>> {
   const {
     routeDef,
@@ -510,6 +573,7 @@ async function buildResponses(args: {
     hasOnError,
     analyzer,
     components,
+    createValidationErrorRef,
   } = args;
   const responses: Record<string, OpenAPIV3_1.ResponseObject> = {};
 
@@ -544,6 +608,7 @@ async function buildResponses(args: {
           content: { "application/json": { schema } },
         };
   }
+  const declaredReturnStatuses = new Set(resolvedReturns.map(([status]) => status));
 
   // 2. TypeScript HandlerReturn + MiddlewareReturn fill unannotated statuses (combining multi-branch unions via anyOf)
   if (analyzer) {
@@ -556,21 +621,40 @@ async function buildResponses(args: {
     });
   }
 
-  // 3. Automatic 422 response when any input schema (.params/.query/.body) exists in the chain
-  if (hasInputs && !responses["422"]) {
+  // 3. Automatic 422 (unioned with TS-inferred 422, skipped for explicit .returns(422))
+  if (hasInputs && !declaredReturnStatuses.has("422")) {
     const meta422 = meta.responses?.["422"] as
       | (OpenApiResponseMeta & OpenAPIV3_1.ResponseObject)
       | undefined;
     const hasExplicit422Body = Boolean(meta422?.schema || meta422?.content);
     if (!hasExplicit422Body) {
-      responses["422"] = {
-        description: defaultStatusDescription("422"),
-        content: {
-          "application/json": {
-            schema: ensureValidationErrorRef(components),
+      const existing = responses["422"];
+      const existingSchema = existing?.content?.["application/json"]?.schema;
+
+      if (!existing) {
+        responses["422"] = {
+          description: defaultStatusDescription("422"),
+          content: { "application/json": { schema: createValidationErrorRef() } },
+        };
+      } else if (existingSchema) {
+        responses["422"] = {
+          ...existing,
+          content: {
+            ...existing.content,
+            "application/json": {
+              schema: mergeSchemaUnion([existingSchema, createValidationErrorRef()]),
+            },
           },
-        },
-      };
+        };
+      } else {
+        responses["422"] = {
+          ...existing,
+          content: {
+            ...existing.content,
+            "application/json": { schema: createValidationErrorRef() },
+          },
+        };
+      }
     }
   }
 
@@ -650,6 +734,7 @@ export async function generateOpenApi(
     schemas: {},
     ...(options.securitySchemes ? { securitySchemes: { ...options.securitySchemes } } : {}),
   };
+  const validationErrorRefs = createValidationErrorRefs();
   const paths: OpenAPIV3_1.PathsObject = {};
 
   const routeEntries: Array<{
@@ -684,18 +769,32 @@ export async function generateOpenApi(
         hasOnError,
         analyzer,
         components,
+        createValidationErrorRef: () => validationErrorRefs.create(),
       });
 
       const expandedPaths = expandOpenApiPaths(effectiveBasePath, canonicalPath);
-      const httpMethods = expandHttpMethods(methodKey, routeDef);
+      const httpMethods = expandHttpMethods(methodKey, routeDef).filter((method) => {
+        if (method === "query") {
+          console.warn(
+            `[taserjs/openapi] Skipping QUERY ${canonicalPath}: OpenAPI 3.1.0 does not support the QUERY method.`,
+          );
+          return false;
+        }
+        return true;
+      });
+      if (httpMethods.length === 0) return [];
+
       const multiOperation = httpMethods.length > 1 || expandedPaths.length > 1;
       const operations: Array<{
         path: string;
         method: string;
         operation: Record<string, unknown>;
+        isExpandedOptional: boolean;
       }> = [];
 
       for (const [variantIndex, variant] of expandedPaths.entries()) {
+        const isExpandedOptional =
+          expandedPaths.length > 1 && variantIndex < expandedPaths.length - 1;
         const parameters = buildParameters(
           variant.params,
           inputs.paramProps,
@@ -743,6 +842,7 @@ export async function generateOpenApi(
               ...(operationId !== undefined ? { operationId } : {}),
               ...baseOperation,
             },
+            isExpandedOptional,
           });
         }
       }
@@ -751,12 +851,21 @@ export async function generateOpenApi(
     }),
   );
 
+  const registered = new Map<string, boolean>();
   for (const group of builtOperations) {
-    for (const { path, method, operation } of group) {
+    for (const { path, method, operation, isExpandedOptional } of group) {
+      const key = `${method} ${path}`;
+      const existingIsExpanded = registered.get(key);
+      if (existingIsExpanded !== undefined && !(existingIsExpanded && !isExpandedOptional)) {
+        continue;
+      }
       const pathItem = (paths[path] ??= {}) as Record<string, unknown>;
       pathItem[method] = operation;
+      registered.set(key, isExpandedOptional);
     }
   }
+
+  validationErrorRefs.finalize(components);
 
   const sortedSchemas = sortRecord(components.schemas ?? {});
   const hasSchemas = Object.keys(sortedSchemas).length > 0;

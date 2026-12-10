@@ -27,11 +27,19 @@ export interface TsAnalyzerContext {
 const EMPTY_TYPE_FLAGS =
   ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.Never | ts.TypeFlags.Null;
 
-function getStatusString(type: ts.Type, checker: ts.TypeChecker): string {
-  if (type.isNumberLiteral()) return String(type.value);
-  if (type.isStringLiteral()) return type.value;
-  const str = checker.typeToString(type);
-  return /^\d+$/.test(str) ? str : "default";
+/** Expands finite literal status unions (e.g. `200 | 201`), falling back to `"default"`. */
+function getStatusStrings(type: ts.Type): string[] {
+  if (type.isNumberLiteral()) return [String(type.value)];
+  if (type.isStringLiteral()) return [type.value];
+
+  if (type.isUnion()) {
+    const literals = type.types.flatMap((member) =>
+      member.isNumberLiteral() || member.isStringLiteral() ? getStatusStrings(member) : [],
+    );
+    if (literals.length === type.types.length) return [...new Set(literals)];
+  }
+
+  return ["default"];
 }
 
 function walkTypePath(
@@ -77,9 +85,11 @@ export function unwrapTypedResponseMembers(
           ? checker.getNonNullableType(rawDataType)
           : undefined;
 
-      const status = getStatusString(statusType, checker);
+      const status = getStatusStrings(statusType);
       const format = formatType.isStringLiteral() ? formatType.value : "json";
-      results.push({ status, format, payloadType: dataType });
+      for (const code of status) {
+        results.push({ status: code, format, payloadType: dataType });
+      }
     } else if (includeUntypedFallback) {
       results.push({ status: "200", format: "unknown", payloadType: undefined });
     }
@@ -109,7 +119,9 @@ export function createTsAnalyzer(options: {
   tsconfigPath?: string | undefined;
   previousProgram?: ts.Program | undefined;
 }): TsAnalyzerContext {
-  const tsconfigPath = options.tsconfigPath ?? findTsConfig(options.cwd);
+  const tsconfigPath = options.tsconfigPath
+    ? resolve(options.cwd, options.tsconfigPath)
+    : findTsConfig(options.cwd);
   let rootNames: string[] = [options.routesGenPath];
   let compilerOptions: ts.CompilerOptions = {
     target: ts.ScriptTarget.ES2022,

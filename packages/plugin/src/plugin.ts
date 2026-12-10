@@ -112,12 +112,14 @@ export const taserPlugin = createUnplugin((options: TaserPluginOptions | undefin
   let viteServer: ViteDevServer | undefined;
   let devHandler: Promise<ReturnType<typeof toNodeHandler> | undefined> | undefined;
   let frameworkDetected = false;
-  const manifestRunner = createManifestRunner({
-    onManifestUpdated: (updated) => {
-      devHandler = undefined;
-      if (viteServer) invalidateManifest(viteServer, updated.manifestPath);
-    },
-  });
+  let manifestRunner: ReturnType<typeof createManifestRunner> | undefined;
+  const getManifestRunner = () =>
+    (manifestRunner ??= createManifestRunner({
+      onManifestUpdated: (updated) => {
+        devHandler = undefined;
+        if (viteServer) invalidateManifest(viteServer, updated.manifestPath);
+      },
+    }));
 
   const loadProject = () =>
     (project ??= loadConfig(root, options.config).then((config) => ({
@@ -133,7 +135,7 @@ export const taserPlugin = createUnplugin((options: TaserPluginOptions | undefin
   async function regenerate(isDev: boolean): Promise<void> {
     try {
       const { config, paths } = await loadProject();
-      await manifestRunner.run({ cwd: root, config, scaffold: isDev, watch: isDev });
+      await getManifestRunner().run({ cwd: root, config, scaffold: isDev, watch: isDev });
       devHandler = undefined;
       if (viteServer) invalidateManifest(viteServer, paths.manifestFile);
     } catch (error) {
@@ -195,7 +197,8 @@ export const taserPlugin = createUnplugin((options: TaserPluginOptions | undefin
     },
 
     buildEnd() {
-      manifestRunner.dispose();
+      manifestRunner?.dispose();
+      manifestRunner = undefined;
     },
 
     async watchChange(file) {

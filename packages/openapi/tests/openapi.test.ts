@@ -233,7 +233,9 @@ describe("@taserjs/openapi end-to-end", () => {
           required: true,
           schema: expect.objectContaining({ type: "string", format: "uuid" }),
         }),
-        expect.objectContaining({ name: "locale", in: "query", required: false }),
+        // The layout requires `locale`; the route's optional redeclaration cannot relax it,
+        // because both layers validate the raw query.
+        expect.objectContaining({ name: "locale", in: "query", required: true }),
       ]),
     );
     expect(getUser.responses["200"].description).toBe("The requested user");
@@ -759,6 +761,22 @@ export default t.get("/public/:id").handler(({ req }) => ok({ id: req.params.id 
 `,
     );
 
+    writeFileSync(
+      join(dir, "src/routes/guarded.post.ts"),
+      `import { t } from "@taserjs/router";
+import { ok, unprocessable } from "@taserjs/router/reply";
+import { z } from "zod";
+
+const blockGuard = t.middleware(async () => unprocessable({ code: "BLOCKED" as const }));
+
+export default t
+  .post("/guarded")
+  .use(blockGuard)
+  .body(z.object({ x: z.string() }))
+  .handler(() => ok({}));
+`,
+    );
+
     const config = resolveConfig({
       plugins: [openapi({ enabled: true, title: "MW Infer API", version: "1.0.0" })],
     });
@@ -820,6 +838,13 @@ export default t.get("/public/:id").handler(({ req }) => ok({ id: req.params.id 
 
     // /public/{id} has an unconstrained path param and no input schemas -> no 422
     expect(spec.paths["/public/{id}"].get.responses["422"]).toBeUndefined();
+
+    // /guarded: the middleware's typed 422 and the validation envelope are both reachable,
+    // so they are documented as a union instead of dropping either shape.
+    const guarded422 =
+      spec.paths["/guarded"].post.responses["422"].content["application/json"].schema;
+    expect(guarded422.anyOf).toHaveLength(2);
+    expect(guarded422.anyOf[1]).toEqual({ $ref: "#/components/schemas/ValidationError" });
   });
 
   it("handles 422 automatic emission, middleware-level schemas, description enrichment, and explicit overrides", async () => {
@@ -911,7 +936,7 @@ export default t.get("/public/:id").handler(({ req }) => ok({ id: req.params.id 
     expect(noSchemasOut.document.components).toBeUndefined();
   });
 
-  it("shallow-merges plain-object .body() schemas across middleware and route (inner wins per property)", async () => {
+  it("shallow-merges plain-object .body() schemas across middleware and route", async () => {
     const tenantBodyMw = t
       .middleware()
       .body(z.object({ tenantId: z.string(), title: z.number() }))
@@ -935,6 +960,9 @@ export default t.get("/public/:id").handler(({ req }) => ok({ id: req.params.id 
     });
 
     const postOp = out.document.paths?.["/reports"]?.post as any;
+    // `title` is declared `number` by the middleware and `string` by the route. Both validators run
+    // against the raw body, so no request satisfies either — the conflict is advertised as `allOf`
+    // instead of picking one layer and documenting a value the other rejects.
     expect(postOp.requestBody).toEqual({
       required: true,
       content: {
@@ -943,7 +971,7 @@ export default t.get("/public/:id").handler(({ req }) => ok({ id: req.params.id 
             type: "object",
             properties: {
               tenantId: { type: "string" },
-              title: { type: "string" },
+              title: { allOf: [{ type: "number" }, { type: "string" }] },
               urgent: { type: "boolean" },
             },
             required: ["tenantId", "title"],
@@ -951,5 +979,210 @@ export default t.get("/public/:id").handler(({ req }) => ok({ id: req.params.id 
         },
       },
     });
+  });
+
+  it("dereferences named $ref .query() schemas and expands multi-optional paths as valid prefixes", async () => {
+    const PaginationQuery = z
+      .object({ page: z.number().int(), limit: z.number().int().optional() })
+      .meta({ ref: "PaginationQuery" });
+
+    const out = await generateOpenApi({
+      manifest: {
+        routes: {
+          "/posts/:year?/:month?": {
+            GET: {
+              layouts: [],
+              route: t
+                .get("/posts/:year?/:month?")
+                .query(PaginationQuery)
+                .handler(() => ok({ posts: [] })),
+            },
+          },
+        },
+      },
+    });
+
+    const pathKeys = Object.keys(out.document.paths ?? {});
+    expect(pathKeys).toEqual(["/posts", "/posts/{year}", "/posts/{year}/{month}"]);
+    expect(pathKeys).not.toContain("/posts/{month}");
+
+    const postsOp = out.document.paths?.["/posts"]?.get as any;
+    expect(postsOp.parameters).toEqual([
+      expect.objectContaining({ name: "page", in: "query", required: true }),
+      expect.objectContaining({ name: "limit", in: "query", required: false }),
+    ]);
+  });
+
+  it("keeps a mid-path optional segment present because Hono cannot omit it", async () => {
+    const out = await generateOpenApi({
+      manifest: {
+        routes: {
+          "/a/:x?/b": {
+            GET: {
+              layouts: [],
+              route: t.get("/a/:x?/b").handler(() => ok({ ok: true })),
+            },
+          },
+        },
+      },
+    });
+
+    expect(Object.keys(out.document.paths ?? {})).toEqual(["/a/{x}/b"]);
+  });
+
+  it("does not overwrite a user schema named ValidationError with the automatic 422 envelope", async () => {
+    const userValidationError = z.object({ custom: z.string() }).meta({ ref: "ValidationError" });
+    const out = await generateOpenApi({
+      manifest: {
+        routes: {
+          // Declared first so the automatic envelope is allocated before the user schema exists.
+          "/validated": {
+            GET: {
+              layouts: [],
+              route: t
+                .get("/validated")
+                .query(z.object({ q: z.string() }))
+                .handler(() => ok({})),
+            },
+          },
+          "/contract": {
+            GET: {
+              layouts: [],
+              route: t
+                .get("/contract")
+                .returns({ 200: userValidationError })
+                .handler(() => ok({ custom: "x" })),
+            },
+          },
+        },
+      },
+    });
+
+    const envelopeRef = (out.document.paths?.["/validated"]?.get as any).responses["422"].content[
+      "application/json"
+    ].schema.$ref as string;
+    const envelope = (out.document.components?.schemas as any)[envelopeRef.split("/").pop()!];
+    expect(envelope.properties.errors).toBeDefined();
+    expect((out.document.components?.schemas as any).ValidationError.properties).toEqual({
+      custom: { type: "string" },
+    });
+  });
+
+  it("keeps a query field required when any layer requires it", async () => {
+    const layout = t.layout("/l/*").query(z.object({ locale: z.string() }));
+    const out = await generateOpenApi({
+      manifest: {
+        layouts: { "/l/*": layout },
+        routes: {
+          "/l/x": {
+            GET: {
+              layouts: ["/l/*"],
+              route: t
+                .get("/l/x")
+                .query(z.object({ locale: z.string().optional() }))
+                .handler(() => ok({})),
+            },
+          },
+        },
+      },
+    });
+
+    // The layout validates the raw query, so an optional redeclaration on the route cannot relax it.
+    expect((out.document.paths?.["/l/x"]?.get as any).parameters).toEqual([
+      expect.objectContaining({ name: "locale", in: "query", required: true }),
+    ]);
+  });
+
+  it("uses the earliest body parser's mode for the request media types", async () => {
+    const formMw = t
+      .middleware()
+      .body(z.object({ a: z.string() }), "form")
+      .handler(async (_args, next) => next());
+
+    const out = await generateOpenApi({
+      manifest: {
+        routes: {
+          "/upload": {
+            POST: {
+              layouts: [],
+              route: t
+                .post("/upload")
+                .use(formMw)
+                .body(z.object({ a: z.string() }), "urlencoded")
+                .handler(() => ok({})),
+            },
+          },
+        },
+      },
+    });
+
+    // `.form()` on the outer layer is what reads the raw request, so its media types must win.
+    const content = (out.document.paths?.["/upload"]?.post as any).requestBody.content;
+    expect(Object.keys(content).sort()).toEqual([
+      "application/x-www-form-urlencoded",
+      "multipart/form-data",
+    ]);
+  });
+
+  it("skips QUERY routes under OpenAPI 3.1.0 with a warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const out = await generateOpenApi({
+        manifest: {
+          routes: {
+            "/search": {
+              QUERY: {
+                layouts: [],
+                route: t.query("/search").handler(() => ok({ results: [] })),
+              },
+              GET: {
+                layouts: [],
+                route: t.get("/search").handler(() => ok({ results: [] })),
+              },
+            },
+          },
+        },
+      });
+
+      const searchPath = out.document.paths?.["/search"] as Record<string, unknown> | undefined;
+      expect(Object.keys(searchPath ?? {})).toEqual(["get"]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("Skipping QUERY /search"));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("lets exact routes win over expanded trailing-optional variants regardless of order", async () => {
+    const optionalRoute = t
+      .get("/posts/:category?")
+      .meta(openapiMeta({ summary: "Posts by optional category" }))
+      .handler(() => ok({ source: "optional" }));
+    const exactRoute = t
+      .get("/posts")
+      .meta(openapiMeta({ summary: "All posts" }))
+      .handler(() => ok({ source: "exact" }));
+
+    const optionalFirst = await generateOpenApi({
+      manifest: {
+        routes: {
+          "/posts/:category?": { GET: { layouts: [], route: optionalRoute } },
+          "/posts": { GET: { layouts: [], route: exactRoute } },
+        },
+      },
+    });
+
+    const exactFirst = await generateOpenApi({
+      manifest: {
+        routes: {
+          "/posts": { GET: { layouts: [], route: exactRoute } },
+          "/posts/:category?": { GET: { layouts: [], route: optionalRoute } },
+        },
+      },
+    });
+
+    for (const doc of [optionalFirst.document, exactFirst.document]) {
+      expect(doc.paths?.["/posts"]?.get?.summary).toBe("All posts");
+      expect(doc.paths?.["/posts/{category}"]?.get?.summary).toBe("Posts by optional category");
+    }
   });
 });
