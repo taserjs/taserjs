@@ -1,4 +1,4 @@
-import { Check, Minus, TriangleAlert, X } from "lucide-react";
+import { Check, Minus, X } from "lucide-react";
 import Link from "next/link";
 
 import { cn } from "@/lib/cn";
@@ -47,7 +47,7 @@ const ROWS: Row[] = [
     trpc: "yes",
     orpc: "yes",
     hono: "yes",
-    note: "No hand-written spec or DTO layer — the manifest is regenerated from your route files on every build.",
+    note: "No hand-written spec or DTO layer. The manifest is regenerated from your route files on every build.",
   },
   {
     label: "Drop into an existing Express or Fastify app",
@@ -59,11 +59,11 @@ const ROWS: Row[] = [
   },
   {
     label: "Publish an OpenAPI spec",
-    taser: "no",
+    taser: "yes",
     trpc: "partial",
     orpc: "yes",
     hono: "partial",
-    note: "Roadmap — .returns() already holds the schemas.",
+    note: "@taserjs/openapi generates OpenAPI 3.1 specs and Scalar docs from your routes.",
   },
   {
     label: "Ships with a TanStack Query adapter",
@@ -179,26 +179,25 @@ export function VsSection() {
           </table>
         </div>
 
-        <div className="mt-8 grid gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-fd-border bg-fd-card/60 p-5">
-            <h3 className="text-sm font-semibold text-fd-foreground">Pick Taser.js if</h3>
-            <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-fd-muted-foreground">
-              <li>· Other clients — mobile, partners, scripts — will call this API.</li>
-              <li>· You want auth boundaries the compiler checks, not reviewers.</li>
-              <li>· You have a live Express or Fastify app and can't freeze it to migrate.</li>
-            </ul>
-          </div>
-          <div className="rounded-xl border border-fd-border bg-fd-card/60 p-5">
-            <h3 className="flex items-center gap-1.5 text-sm font-semibold text-fd-foreground">
-              <TriangleAlert className="size-3.5 text-amber-500" aria-hidden />
-              Look elsewhere if
-            </h3>
-            <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-fd-muted-foreground">
-              <li>· You need a published OpenAPI spec today.</li>
-              <li>· Your client is React-only and you want batching built in.</li>
-              <li>· You are happy with Hono and just want typed handlers.</li>
-            </ul>
-          </div>
+        <div className="mt-8 rounded-xl border border-fd-border bg-fd-card/60 p-5 md:p-6">
+          <h3 className="text-sm font-semibold text-fd-foreground">Pick Taser.js if</h3>
+          <ul className="mt-3 grid gap-3 md:grid-cols-3">
+            {[
+              "Other clients (mobile, partners, scripts) will call this API.",
+              "You want auth boundaries the compiler checks, not reviewers.",
+              "You have a live Express or Fastify app and can't freeze it to migrate.",
+            ].map((item) => (
+              <li
+                key={item}
+                className="flex items-start gap-2.5 text-xs leading-relaxed text-fd-muted-foreground"
+              >
+                <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                  <Check className="size-3" aria-hidden />
+                </span>
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
         </div>
 
         <p className="mt-6 text-center text-xs text-fd-muted-foreground">
@@ -206,7 +205,7 @@ export function VsSection() {
           <Link href="/docs" className="text-fd-primary hover:underline">
             Read the docs
           </Link>{" "}
-          or open an issue — this table is maintained, not marketing.
+          or open an issue. This table is maintained, not marketing.
         </p>
       </div>
     </section>

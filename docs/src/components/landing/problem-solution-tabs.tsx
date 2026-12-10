@@ -49,7 +49,7 @@ admin.post("/reports", (c) => {
     solutionTitle: "Taser.js (Cascading Layouts)",
     solutionBadge: "Zero Casts or Generics",
     solutionFilename: "routes/admin.ts → routes/admin/reports.post.ts",
-    solutionCode: `// routes/admin.ts — a layout is middleware for a whole subtree.
+    solutionCode: `// routes/admin.ts: a layout is middleware for a whole subtree.
 // It declares no handler and repeats no type parameters.
 export default t.layout("/admin/*").use(async ({ ctx, req }, next) => {
   const user = await ctx.db.verifyUser(req.headers.get("authorization"));
@@ -57,7 +57,7 @@ export default t.layout("/admin/*").use(async ({ ctx, req }, next) => {
   return next({ user }); // cascades into state for /admin/*
 });
 
-// routes/admin/reports.post.ts — state.user is inferred, never imported
+// routes/admin/reports.post.ts: state.user is inferred, never imported
 export default t
   .post("/admin/reports")
   .body(z.object({ title: z.string().min(1) }))
@@ -65,7 +65,7 @@ export default t
     return created({ by: state.user.id, title: req.body.title });
   });`,
     takeaway:
-      "The folder sets middleware order and carries typed state downward — no Variables generics to repeat and no cast to write.",
+      "The folder sets middleware order and carries typed state downward, with no Variables generics to repeat or casts to write.",
   },
   {
     id: "scope",
@@ -82,12 +82,12 @@ app.route("/api/v1/admin", adminRouter);
 // or forget it entirely. It still compiles:
 publicRouter.get("/health", requireActiveUser, (c) => {
   return c.json({ tier: c.get("user").tier });
-  // compiles — throws at runtime when nothing set "user"
+  // compiles, but throws at runtime when nothing set "user"
 });`,
     solutionTitle: "Taser.js (Branch-Bound Guards)",
     solutionBadge: "Enforced by tsc",
     solutionFilename: "middleware/plan.ts",
-    solutionCode: `// Bound to /admin/* — a generated LayoutTree key.
+    solutionCode: `// Bound to /admin/*, a generated LayoutTree key.
 export const requirePaidPlan = middleware("/admin/*", async ({ state }, next) => {
   if (state.user.tier === "free") return forbidden({ message: "Paid plan required" });
   return next({ planChecked: true });
@@ -108,12 +108,12 @@ t.get("/public/health").use(requirePaidPlan).handler(...);`,
     problemTitle: "Handwritten Fetch / OpenAPI Codegen",
     problemBadge: "Schema & Client Drift",
     problemFilename: "frontend/api.ts",
-    problemCode: `// Option A: hand-written fetch — the URL and shape are guesses.
+    problemCode: `// Option A: hand-written fetch where the URL and shape are guesses.
 const res = await fetch("/api/admin/reports", {
   method: "POST",
   body: JSON.stringify({ title: "Q4" }),
 });
-const data = await res.json(); // any — drifts silently from the server
+const data = await res.json(); // any: drifts silently from the server
 
 // Option B: keep an OpenAPI document in sync and run codegen
 // after every route change, or the client falls behind.`,
@@ -150,7 +150,7 @@ const data = await res.json();
     solutionTitle: "Taser.js (Host Pass-Through)",
     solutionBadge: "Adopt Route by Route",
     solutionFilename: "src/server.node.ts",
-    solutionCode: `// src/server.node.ts — your existing Express app stays untouched
+    solutionCode: `// src/server.node.ts: your existing Express app stays untouched
 import express from "express";
 
 const app = express();

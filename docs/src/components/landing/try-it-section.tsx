@@ -221,7 +221,7 @@ export function TryItSection() {
               title={
                 <span className="flex items-center gap-1.5 font-mono text-xs font-semibold text-fd-foreground">
                   <TerminalIcon className="size-3.5 text-fd-muted-foreground" />
-                  bash — create-taserjs
+                  bash: create-taserjs
                 </span>
               }
               className="h-full flex flex-col justify-between shadow-lg shadow-black/5 dark:shadow-black/30"

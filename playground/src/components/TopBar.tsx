@@ -56,6 +56,74 @@ function ActionTooltip({
   );
 }
 
+export function TemplateMenu({
+  activeTemplateId,
+  templates,
+  onSelectTemplate,
+  triggerClassName = "inline-flex",
+  side = "bottom",
+}: {
+  activeTemplateId: string;
+  templates: TemplateSummary[];
+  onSelectTemplate: (id: string) => void;
+  triggerClassName?: string;
+  side?: "top" | "bottom";
+}): React.JSX.Element | null {
+  if (templates.length === 0) return null;
+
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        aria-label="Load a project template"
+        className={`h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-pg-border bg-pg-surface px-2.5 text-xs font-medium text-pg-fg transition-colors hover:bg-pg-hover ${triggerClassName}`}
+      >
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <LayoutTemplate className="size-3.5 shrink-0 text-pg-fg-muted" />
+          <span className="max-w-[16ch] truncate">
+            {templates.find((template) => template.id === activeTemplateId)?.name ?? "Templates"}
+          </span>
+        </span>
+        <ChevronDown className="size-3 shrink-0 text-pg-fg-muted" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner side={side} sideOffset={6} align="start" className="z-50">
+          <Menu.Popup className="min-w-[280px] max-w-[calc(100vw-2rem)] rounded-xl border border-pg-border-strong bg-pg-surface p-1.5 shadow-2xl">
+            <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-pg-fg-muted uppercase">
+              Project templates
+            </div>
+            <Menu.RadioGroup
+              value={activeTemplateId}
+              onValueChange={(next) => {
+                if (typeof next === "string") onSelectTemplate(next);
+              }}
+            >
+              {templates.map((template) => (
+                <Menu.RadioItem
+                  key={template.id}
+                  value={template.id}
+                  closeOnClick
+                  className="group flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 outline-none data-[checked]:bg-pg-accent-soft data-[highlighted]:bg-pg-hover"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-xs font-semibold text-pg-fg group-data-[checked]:text-pg-primary">
+                      {template.name}
+                    </span>
+                    {template.description && (
+                      <span className="mt-0.5 block text-[11px] leading-snug text-pg-fg-muted">
+                        {template.description}
+                      </span>
+                    )}
+                  </div>
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
 export function TopBar({
   inlayHints,
   onToggleInlayHints,
@@ -136,56 +204,12 @@ export function TopBar({
         <span className="rounded-full border border-orange-500/30 bg-pg-accent-soft px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-pg-primary uppercase">
           Playground
         </span>
-        {templates.length > 0 && (
-          <Menu.Root>
-            <Menu.Trigger
-              aria-label="Load a project template"
-              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-pg-border bg-pg-surface px-2.5 text-xs font-medium text-pg-fg transition-colors hover:bg-pg-hover"
-            >
-              <LayoutTemplate className="size-3.5 text-pg-fg-muted" />
-              <span className="max-w-[16ch] truncate">
-                {templates.find((template) => template.id === activeTemplateId)?.name ??
-                  "Templates"}
-              </span>
-              <ChevronDown className="size-3 text-pg-fg-muted" />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner sideOffset={6} align="start" className="z-50">
-                <Menu.Popup className="min-w-[280px] max-w-[calc(100vw-2rem)] rounded-xl border border-pg-border-strong bg-pg-surface p-1.5 shadow-2xl">
-                  <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-pg-fg-muted uppercase">
-                    Project templates
-                  </div>
-                  <Menu.RadioGroup
-                    value={activeTemplateId}
-                    onValueChange={(next) => {
-                      if (typeof next === "string") onSelectTemplate(next);
-                    }}
-                  >
-                    {templates.map((template) => (
-                      <Menu.RadioItem
-                        key={template.id}
-                        value={template.id}
-                        closeOnClick
-                        className="group flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 outline-none data-[checked]:bg-pg-accent-soft data-[highlighted]:bg-pg-hover"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <span className="block text-xs font-semibold text-pg-fg group-data-[checked]:text-pg-primary">
-                            {template.name}
-                          </span>
-                          {template.description && (
-                            <span className="mt-0.5 block text-[11px] leading-snug text-pg-fg-muted">
-                              {template.description}
-                            </span>
-                          )}
-                        </div>
-                      </Menu.RadioItem>
-                    ))}
-                  </Menu.RadioGroup>
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
-        )}
+        <TemplateMenu
+          activeTemplateId={activeTemplateId}
+          templates={templates}
+          onSelectTemplate={onSelectTemplate}
+          triggerClassName="hidden lg:inline-flex"
+        />
       </div>
 
       {/* Right: Actions */}

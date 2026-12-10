@@ -82,8 +82,8 @@ export function Footer() {
               <Logo className="h-6" />
             </Link>
             <p className="max-w-xs text-xs leading-relaxed text-fd-muted-foreground">
-              File-based, type-safe REST APIs for TypeScript. Compiles to standard Hono — no runtime
-              to adopt, no OpenAPI step to maintain.
+              File-based, type-safe REST APIs for TypeScript. Compiles to standard Hono with no
+              runtime to adopt, no OpenAPI step to maintain.
             </p>
             <div className="flex items-center gap-3 pt-1">
               {SOCIALS.map(({ label, href, Icon }) => (

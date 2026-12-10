@@ -8,7 +8,7 @@ import { BrowserPane } from "./components/BrowserPane";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { EditorPane, type JumpTarget } from "./components/EditorPane";
 import { FileTree } from "./components/FileTree";
-import { TopBar } from "./components/TopBar";
+import { TemplateMenu, TopBar } from "./components/TopBar";
 import { ensureModel, registerOpenFile, startModelSync } from "./monaco";
 import {
   isOversized,
@@ -397,6 +397,18 @@ function PlaygroundShell(): React.JSX.Element {
             <div className={mode === "code" ? "h-full" : "hidden"}>{editorPanel}</div>
             <div className={mode === "runner" ? "h-full" : "hidden"}>{runnerPanel}</div>
           </div>
+          {templates.length > 0 && (
+            <div className="flex flex-none items-center justify-between gap-2 border-t border-pg-border bg-pg-panel px-2.5 py-1.5">
+              <span className="text-[11px] font-medium text-pg-fg-muted">Template</span>
+              <TemplateMenu
+                activeTemplateId={activeTemplateId}
+                templates={templates}
+                onSelectTemplate={handleSelectTemplate}
+                side="top"
+                triggerClassName="inline-flex flex-1 justify-between max-w-xs"
+              />
+            </div>
+          )}
         </div>
       ) : (
         <Group orientation="horizontal" className="min-h-0 flex-1">

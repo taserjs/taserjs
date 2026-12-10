@@ -47,13 +47,16 @@ export const heroTabSources: Record<string, string> = {
   layout: `import { t } from '@taserjs/router'
 import { unauthorized } from '@taserjs/router/reply'
 
-export default t.layout('/admin/*').use(async ({ ctx, req }, next) => {
-  const user = await ctx.db.verifyUser(req.headers.get('authorization'))
-  if (!user) return unauthorized({ message: 'Sign in required' })
-
-  // Cascades state.user & injects audit service to /admin/*
-  return next({ user }).provide({ audit: ctx.audit.for(user.id) })
-})`,
+export default t
+  .layout('/admin/*')
+  .use(async ({ ctx, req }, next) => {
+    const user = await ctx.db.verifyUser(req.headers.get('authorization'))
+    if (!user) return unauthorized({ message: 'Sign in required' })
+    return next({ user })
+  })
+  .use(({ ctx, state }, next) => {
+    return next.provide({ audit: ctx.audit.for(state.user.id) })
+  })`,
   guard: `import { middleware } from '@taserjs/router'
 import { forbidden } from '@taserjs/router/reply'
 
