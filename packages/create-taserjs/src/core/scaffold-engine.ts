@@ -11,6 +11,7 @@ import {
   contextTemplate,
   gitignoreTemplate,
   indexRouteTemplate,
+  indexTestTemplate,
   nitroConfigTemplate,
   packageJsonTemplate,
   rootLayoutTemplate,
@@ -19,6 +20,7 @@ import {
   taserTsTemplate,
   tsconfigTemplate,
   viteConfigTemplate,
+  vitestConfigTemplate,
 } from "../templates/base.js";
 import {
   packageManagerName,
@@ -118,11 +120,15 @@ export async function scaffoldProject(options: ScaffoldOptions): Promise<Scaffol
   }
 
   const addons = resolveAddons(scaffold);
-  const scripts: Record<string, string> = {};
+  const scripts: Record<string, string> = {
+    test: "taser generate && vitest run",
+    "test:watch": "vitest",
+  };
   const host = getHost(scaffold.host);
   const dependencies = [...framework.dependencies, ...(host?.dependencies ?? [])];
   const devDependencies = [
     ...framework.devDependencies,
+    "vitest",
     ...(preset ? ["nitro"] : []),
     ...(host?.devDependencies ?? []),
   ];
@@ -166,17 +172,26 @@ export async function scaffoldProject(options: ScaffoldOptions): Promise<Scaffol
   }
 
   const { serverDir } = scaffold;
+  const basePath = isApiOnly ? undefined : UI_API_BASE_PATH;
   await trackedWrite(
     "taserjs.config.ts",
     taserConfigTemplate(serverDir, framework.extensionlessImports),
   );
+  await trackedWrite("vitest.config.ts", vitestConfigTemplate());
   await trackedWrite(`${serverDir}/context.ts`, contextTemplate(collectBootBindings(scaffold)));
-  await trackedWrite(
-    `${serverDir}/taser.ts`,
-    taserTsTemplate(isApiOnly ? undefined : UI_API_BASE_PATH),
-  );
+  await trackedWrite(`${serverDir}/taser.ts`, taserTsTemplate(basePath));
   await trackedWrite(`${serverDir}/routes/index.get.ts`, indexRouteTemplate());
   await trackedWrite(`${serverDir}/routes/$.ts`, rootLayoutTemplate());
+  const testSubDir = serverDir.replace(/^(src|app)(?:\/|$)/, "");
+  const indexTestFile = posix.join("tests", testSubDir, "routes/index.get.test.ts");
+  await trackedWrite(
+    indexTestFile,
+    indexTestTemplate({
+      manifestImport: relativeImport(indexTestFile, `${serverDir}/.taserjs/routes.gen.js`),
+      basePath,
+      expectedMessage: scaffold.validator ? "Hello, Taser.js!" : "Welcome to Taser.js!",
+    }),
+  );
   if (host) await trackedWrite(`${serverDir}/${HOST_FILE_NAMES[host.runtime]}`, host.template);
 
   if (!isApiOnly) {

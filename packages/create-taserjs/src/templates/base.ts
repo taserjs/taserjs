@@ -33,8 +33,10 @@ export function tsconfigTemplate(): string {
       include: [
         "src/**/*",
         "src/.taserjs/**/*",
+        "tests/**/*",
         "taserjs.config.ts",
         "vite.config.ts",
+        "vitest.config.ts",
         "nitro.config.ts",
       ],
     },
@@ -76,6 +78,18 @@ import { taser } from "@taserjs/plugin/vite";
 
 export default defineConfig({
   plugins: [taser(), nitro()],
+});
+`;
+}
+
+export function vitestConfigTemplate(): string {
+  return `import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    dir: "./tests",
+    environment: "node",
+  },
 });
 `;
 }
@@ -133,6 +147,40 @@ import { json } from "@taserjs/router/reply";
 
 export default t.get("/").handler(() => {
   return json({ message: "Welcome to Taser.js!" });
+});
+`;
+}
+
+export function indexTestTemplate({
+  manifestImport,
+  basePath,
+  expectedMessage,
+}: {
+  manifestImport: string;
+  basePath?: string | undefined;
+  expectedMessage: string;
+}): string {
+  const routePath = basePath ?? "/";
+  const unknownPath = basePath ? `${basePath}/nope` : "/nope";
+
+  return `import { describe, expect, it } from "vitest";
+
+import { app } from "${manifestImport}";
+
+describe("GET ${routePath}", () => {
+  it("returns 200", async () => {
+    const res = await app.request("${routePath}");
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      message: "${expectedMessage}",
+    });
+  });
+
+  it("returns 404 for an unknown path", async () => {
+    const res = await app.request("${unknownPath}");
+    expect(res.status).toBe(404);
+  });
 });
 `;
 }

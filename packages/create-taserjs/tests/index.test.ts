@@ -41,21 +41,33 @@ describe("create-taserjs API-only scaffolds", () => {
         "tsconfig.json",
         "taserjs.config.ts",
         "vite.config.ts",
+        "vitest.config.ts",
         "nitro.config.ts",
         "src/context.ts",
         "src/taser.ts",
         "src/routes/index.get.ts",
         "src/routes/$.ts",
         "src/.taserjs/routes.gen.ts",
+        "tests/routes/index.get.test.ts",
       ]),
     );
     expect(result.preset).toBe("node-server");
-    expect(result.devDependencies).toContain("nitro");
+    expect(result.devDependencies).toEqual(expect.arrayContaining(["nitro", "vitest"]));
 
-    expect(readJson(join(targetDir, "package.json")).scripts.start).toBe(
-      "node .output/server/index.mjs",
-    );
+    const pkg = readJson(join(targetDir, "package.json"));
+    expect(pkg.scripts.start).toBe("node .output/server/index.mjs");
+    expect(pkg.scripts.test).toBe("taser generate && vitest run");
+    expect(pkg.scripts["test:watch"]).toBe("vitest");
     expect(readFileSync(join(targetDir, "vite.config.ts"), "utf-8")).toContain("nitro()");
+    expect(readFileSync(join(targetDir, "vitest.config.ts"), "utf-8")).toContain('dir: "./tests"');
+
+    const indexTest = readFileSync(
+      join(targetDir, "tests", "routes", "index.get.test.ts"),
+      "utf-8",
+    );
+    expect(indexTest).toContain('import { app } from "../../src/.taserjs/routes.gen.js"');
+    expect(indexTest).toContain('app.request("/")');
+    expect(indexTest).toContain('message: "Welcome to Taser.js!"');
 
     const taserTs = readFileSync(join(targetDir, "src", "taser.ts"), "utf-8");
     expect(taserTs).toContain('import { context } from "./context.js"');
@@ -114,6 +126,12 @@ describe("create-taserjs API-only scaffolds", () => {
     const indexRoute = readFileSync(join(targetDir, "src", "routes", "index.get.ts"), "utf-8");
     expect(indexRoute).toContain('import { z } from "zod"');
     expect(indexRoute).toContain(".query(z.object");
+
+    const indexTest = readFileSync(
+      join(targetDir, "tests", "routes", "index.get.test.ts"),
+      "utf-8",
+    );
+    expect(indexTest).toContain('message: "Hello, Taser.js!"');
   });
 
   it("scaffolds with database addon (drizzle) and logger addon (pino) bound to context.ts", async () => {
@@ -157,7 +175,7 @@ describe("create-taserjs API-only scaffolds", () => {
         "@taserjs/cli",
         "@taserjs/plugin",
         "vite",
-        "typescript",
+        "typescript@^6.0.3",
         "drizzle-kit",
       ]),
     );

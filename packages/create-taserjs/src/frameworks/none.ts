@@ -9,6 +9,6 @@ export const none: FrameworkDefinition = {
   extensionlessImports: false,
   addsStartScript: true,
   dependencies: ["@taserjs/router", "@taserjs/runtime"],
-  devDependencies: ["@taserjs/cli", "@taserjs/plugin", "typescript", "vite"],
+  devDependencies: ["@taserjs/cli", "@taserjs/plugin", "typescript@^6.0.3", "vite"],
   layer: () => ({ files: {} }),
 };

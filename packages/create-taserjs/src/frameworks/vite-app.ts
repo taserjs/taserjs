@@ -19,7 +19,7 @@ export const viteApp: FrameworkDefinition = {
   extensionlessImports: false,
   addsStartScript: true,
   dependencies: UI_TASER_DEPENDENCIES,
-  devDependencies: UI_TASER_DEV_DEPENDENCIES,
+  devDependencies: [...UI_TASER_DEV_DEPENDENCIES, "typescript@^6.0.3"],
   templates: VITE_TEMPLATES,
   generator: ({ projectName, template }) => ({
     pkg: "create-vite@latest",

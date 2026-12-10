@@ -2,8 +2,8 @@ import { createContext, defineTaser } from "@taserjs/router";
 import { createTaserApp } from "@taserjs/runtime";
 import { describe, expect, it } from "vitest";
 
-import { routeManifest } from "./.taserjs/routes.gen.js";
-import { context } from "./context.js";
+import { routeManifest } from "../src/.taserjs/routes.gen.js";
+import { context } from "../src/context.js";
 
 /**
  * Guards the documented request pipeline against drift.

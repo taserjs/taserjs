@@ -7,5 +7,12 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/**/*", "src/.taserjs/**/*", "taserjs.config.ts", "vite.config.ts"]
+  "include": [
+    "src/**/*",
+    "src/.taserjs/**/*",
+    "tests/**/*",
+    "taserjs.config.ts",
+    "vite.config.ts",
+    "vitest.config.ts"
+  ]
 }

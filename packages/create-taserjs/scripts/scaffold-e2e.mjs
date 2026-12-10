@@ -140,11 +140,13 @@ function pinDependencies(projectDir, { dependencies, devDependencies }, useRelea
   const target = (names, key) => {
     pkg[key] ??= {};
     for (const name of names) {
-      const bare = name.replace(/(?<=.)@.*$/, "");
+      const match = name.match(/^((?:@[^/]+\/)?[^@]+)(?:@(.+))?$/);
+      const bare = match ? match[1] : name;
+      const pinned = match?.[2];
       pkg[key][bare] =
         !useRelease && WORKSPACE_PACKAGES.has(bare)
           ? `link:${join(PACKAGES_DIR, bare.replace("@taserjs/", ""))}`
-          : "latest";
+          : (pinned ?? "latest");
     }
   };
   target(dependencies, "dependencies");
@@ -181,6 +183,7 @@ function runCase(testCase, workDir, useRelease) {
     if (testCase.framework === "nextjs" && !useRelease) widenTurbopackRoot(projectDir);
     run("pnpm", ["install", "--ignore-workspace"], projectDir);
     run("pnpm", ["run", "build"], projectDir);
+    run("pnpm", ["run", "test"], projectDir);
     return testCase.host || testCase.framework === "vite" || FRAMEWORK_SERVERS[testCase.framework]
       ? smokeTest(projectDir, testCase)
       : undefined;

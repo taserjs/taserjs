@@ -306,6 +306,34 @@ describe("create-taserjs framework scaffolds", () => {
     expect(result.manualSteps[0]).toContain("@taserjs/plugin/vite");
   });
 
+  it.each<[UiFramework, string, string]>([
+    ["vite", "tests/server/routes/index.get.test.ts", "../../../src/server/.taserjs/routes.gen.js"],
+    ["nextjs", "tests/server/routes/index.get.test.ts", "../../../src/server/.taserjs/routes.gen"],
+    ["nuxt", "tests/api/routes/index.get.test.ts", "../../../api/.taserjs/routes.gen.js"],
+    [
+      "react-router",
+      "tests/server/routes/index.get.test.ts",
+      "../../../app/server/.taserjs/routes.gen.js",
+    ],
+  ])(
+    "%s mirrors serverDir inside tests/ and adds vitest config",
+    async (framework, testFile, expectedImport) => {
+      const { result, read, targetDir } = await scaffold(framework);
+
+      expect(result.devDependencies).toContain("vitest");
+      expect(read("vitest.config.ts")).toContain('dir: "./tests"');
+      const scripts = JSON.parse(read("package.json")).scripts;
+      expect(scripts.test).toBe("taser generate && vitest run");
+      expect(scripts["test:watch"]).toBe("vitest");
+
+      expect(existsSync(join(targetDir, testFile))).toBe(true);
+      const content = read(testFile);
+      expect(content).toContain(`import { app } from "${expectedImport}"`);
+      expect(content).toContain('app.request("/api")');
+      expect(content).toContain('app.request("/api/nope")');
+    },
+  );
+
   it("rejects an unknown framework", async () => {
     await expect(
       scaffoldProject({
