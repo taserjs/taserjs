@@ -1,6 +1,6 @@
 {
   "name": "@taserjs/tanstack-query",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "TanStack Query adapter for Taser.js: infer query keys, queryOptions and mutationOptions from AppManifest",
   "keywords": [
     "api-client",

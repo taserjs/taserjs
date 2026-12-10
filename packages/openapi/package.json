@@ -1,6 +1,6 @@
 {
   "name": "@taserjs/openapi",
-  "version": "0.1.0",
+  "version": "0.3.5",
   "description": "OpenAPI 3.1 generation and Scalar API reference plugin for Taser.js",
   "keywords": [
     "openapi",
@@ -92,8 +92,8 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "@taserjs/cli": ">=0.3.0",
-    "@taserjs/runtime": ">=0.3.0",
+    "@taserjs/cli": ">=0.3.5",
+    "@taserjs/runtime": ">=0.3.5",
     "hono": ">=4.12.5",
     "typescript": ">=5.0.0"
   },
