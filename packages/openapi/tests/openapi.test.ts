@@ -1058,12 +1058,12 @@ export default t
       },
     });
 
-    const envelopeRef = (out.document.paths?.["/validated"]?.get as any).responses["422"].content[
+    const envelopeRef = (out.document.paths?.["/validated"]?.get as any)?.responses["422"].content[
       "application/json"
     ].schema.$ref as string;
-    const envelope = (out.document.components?.schemas as any)[envelopeRef.split("/").pop()!];
+    const envelope = (out.document.components?.schemas as any)?.[envelopeRef.split("/").pop()!];
     expect(envelope.properties.errors).toBeDefined();
-    expect((out.document.components?.schemas as any).ValidationError.properties).toEqual({
+    expect((out.document.components?.schemas as any)?.ValidationError.properties).toEqual({
       custom: { type: "string" },
     });
   });
@@ -1088,7 +1088,7 @@ export default t
     });
 
     // The layout validates the raw query, so an optional redeclaration on the route cannot relax it.
-    expect((out.document.paths?.["/l/x"]?.get as any).parameters).toEqual([
+    expect((out.document.paths?.["/l/x"]?.get as any)?.parameters).toEqual([
       expect.objectContaining({ name: "locale", in: "query", required: true }),
     ]);
   });
@@ -1117,7 +1117,7 @@ export default t
     });
 
     // `.form()` on the outer layer is what reads the raw request, so its media types must win.
-    const content = (out.document.paths?.["/upload"]?.post as any).requestBody.content;
+    const content = (out.document.paths?.["/upload"]?.post as any)?.requestBody.content;
     expect(Object.keys(content).sort()).toEqual([
       "application/x-www-form-urlencoded",
       "multipart/form-data",

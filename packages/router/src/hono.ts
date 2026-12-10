@@ -39,8 +39,8 @@ type HonoTypedResponses<TMw extends HonoMiddlewareHandler, R> =
   | ExtractTypedResponses<Awaited<R>>;
 
 export function hono<
-  Mw extends HonoMiddlewareHandler = HonoMiddlewareHandler,
   R extends ValidMiddlewareReturn = Promise<Response>,
+  Mw extends HonoMiddlewareHandler = HonoMiddlewareHandler,
 >(
   honoMw: Mw,
   refine?: (c: Context, next: NextFunction) => R,
