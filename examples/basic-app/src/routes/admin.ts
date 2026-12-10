@@ -1,3 +1,4 @@
+import { openapi } from "@taserjs/openapi";
 import { t } from "@taserjs/router";
 
 import { requireAuth } from "../middleware/auth.js";
@@ -15,4 +16,8 @@ import { withStorage } from "../middleware/storage.js";
  * The route below imports neither for its type. Both facets are inferred through the generated
  * manifest, which is the point the hero diagram makes.
  */
-export default t.layout("/admin/*").use(requireAuth).use(withStorage);
+export default t
+  .layout("/admin/*")
+  .meta(openapi({ tags: ["Admin"] }))
+  .use(requireAuth)
+  .use(withStorage);

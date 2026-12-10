@@ -1,5 +1,28 @@
 import { resolve } from "pathe";
 
+import type { ScanResult } from "./scan-types.js";
+
+export interface PluginGenerateContext {
+  readonly scanResult: ScanResult;
+  readonly config: ResolvedTaserConfig;
+  readonly paths: TaserPaths;
+  readonly cwd: string;
+}
+
+export interface PluginGenerateResult {
+  /** Extra import statements emitted into `routes.gen.ts`. */
+  readonly imports?: readonly string[] | undefined;
+  /** Runtime plugin expressions passed into `createTaserApp(routeManifest, taser, { plugins })`. */
+  readonly runtimePlugins?: readonly string[] | undefined;
+}
+
+export interface TaserPlugin {
+  readonly name: string;
+  generate?(
+    ctx: PluginGenerateContext,
+  ): Promise<PluginGenerateResult | void> | PluginGenerateResult | void;
+}
+
 export interface TaserConfig {
   server?: boolean | undefined;
   serverDir?: string | undefined;
@@ -8,6 +31,7 @@ export interface TaserConfig {
   app?: string | undefined;
   /** Import suffix in generated code: `true` -> `.js`, `false` -> none, string -> custom. */
   extension?: boolean | string | undefined;
+  plugins?: readonly TaserPlugin[] | undefined;
 }
 
 export type TaserConfigExport = TaserConfig | (() => TaserConfig | Promise<TaserConfig>);
@@ -19,6 +43,7 @@ export interface ResolvedTaserConfig {
   outputDir: string;
   app: string;
   importExt: string;
+  plugins: readonly TaserPlugin[];
   configFile?: string | undefined;
 }
 
@@ -48,6 +73,7 @@ export function resolveConfig(raw: TaserConfig = {}, configFile?: string): Resol
     outputDir: raw.outputDir ?? ".taserjs",
     app: raw.app ?? "taser.ts",
     importExt: toImportExt(raw.extension),
+    plugins: raw.plugins ?? [],
     configFile,
   };
 }

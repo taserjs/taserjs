@@ -1,4 +1,4 @@
-import type { ResolvedTaserConfig } from "./config-shared.js";
+import type { PluginGenerateResult, ResolvedTaserConfig } from "./config-shared.js";
 import { resolvePaths } from "./config-shared.js";
 import { formatRelativeImport } from "./paths.js";
 import type { DiscoveredLayout, ScanResult } from "./scan-types.js";
@@ -46,6 +46,7 @@ export function renderManifest(
   scanResult: ScanResult,
   config: ResolvedTaserConfig,
   cwd: string = ".",
+  pluginResults?: readonly PluginGenerateResult[],
 ): string {
   const { outputDir, appFile } = resolvePaths(config, cwd);
   const importOf = (file: string) => quote(formatRelativeImport(outputDir, file, config.importExt));
@@ -55,9 +56,15 @@ export function renderManifest(
   const layoutsBySegment = new Map(layouts.map((layout) => [layout.targetSegment, layout]));
   const layoutIdent = (index: number) => `layout_${index}`;
 
+  const extraImports = pluginResults?.flatMap((r) => r.imports ?? []) ?? [];
+  const runtimePlugins = pluginResults?.flatMap((r) => r.runtimePlugins ?? []) ?? [];
+  const appOptionsArg =
+    runtimePlugins.length > 0 ? `, { plugins: [${runtimePlugins.join(", ")}] }` : "";
+
   const imports = [
     ...layouts.map((l, i) => `import ${layoutIdent(i)} from ${importOf(l.absolutePath)};`),
     ...routes.map((r, i) => `import route_${i} from ${importOf(r.absolutePath)};`),
+    ...extraImports,
   ];
 
   const layoutTree = new Map<string, Node>();
@@ -115,10 +122,11 @@ export const routeManifest = ${print(
 export type RouteManifest = typeof routeManifest;
 export type AppManifest = RouteManifest;
 
-export const app = createTaserApp(routeManifest, taser);
+export { taser };
+export const app = createTaserApp(routeManifest, taser${appOptionsArg});
 export default app;
 export const createApp = (overrideTaser?: typeof taser) =>
-  createTaserApp(routeManifest, overrideTaser ?? taser);
+  createTaserApp(routeManifest, overrideTaser ?? taser${appOptionsArg});
 
 export type RoutePath = ${routePaths};
 

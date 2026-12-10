@@ -1,3 +1,4 @@
+import { openapi } from "@taserjs/openapi";
 import { middleware } from "@taserjs/router";
 import { forbidden, unauthorized } from "@taserjs/router/reply";
 
@@ -28,4 +29,4 @@ export const requireAuth = middleware(async ({ req }, next) => {
 
   // Cascades into `state` for every route under the layout.
   return next({ user, userTier: user.tier });
-});
+}).meta(openapi({ security: [{ bearerAuth: [] }] }));

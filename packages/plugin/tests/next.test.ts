@@ -118,4 +118,35 @@ describe("@taserjs/plugin next adapter", () => {
 
     expect(enhanced.webpack({}, {}).plugins).toHaveLength(1);
   });
+
+  it("executes configured TaserPlugins during config load", async () => {
+    const artifact = join(tempDir, "src", "server", ".taserjs", "plugin-ran.txt");
+    writeFileSync(
+      join(tempDir, "taserjs.config.ts"),
+      `import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+export default {
+  serverDir: "src/server",
+  plugins: [
+    {
+      name: "test-plugin",
+      generate(ctx: any) {
+        writeFileSync(join(ctx.paths.outputDir, "plugin-ran.txt"), "ok");
+        return {
+          imports: ['import testRuntime from "./test-runtime.js";'],
+          runtimePlugins: ["testRuntime"],
+        };
+      },
+    },
+  ],
+};
+`,
+    );
+
+    createTaser({ cwd: tempDir })();
+    await vi.waitFor(() => expect(existsSync(artifact)).toBe(true), { timeout: 5000 });
+    await vi.waitFor(() =>
+      expect(readFileSync(manifestFile, "utf-8")).toContain("{ plugins: [testRuntime] }"),
+    );
+  });
 });

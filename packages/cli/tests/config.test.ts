@@ -29,6 +29,7 @@ describe("cli config", () => {
       outputDir: ".taserjs",
       app: "taser.ts",
       importExt: ".js",
+      plugins: [],
     });
   });
 

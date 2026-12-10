@@ -14,6 +14,8 @@ export interface TaserHeaders extends Headers {
 
 export type StatusCode = number;
 
+export type TaserMetaEntry = Record<string, unknown>;
+
 export interface RouteBodySchema {
   readonly schema: StandardSchemaV1;
   readonly mode?: BodyMode | undefined;
@@ -181,6 +183,23 @@ export type InferPropFromMw<T, K extends "_services" | "_state"> = T extends (
 export type InferServicesFromMw<T> = InferPropFromMw<T, "_services">;
 
 export type InferStateFromMw<T> = InferPropFromMw<T, "_state">;
+
+export type ExtractTypedResponses<T> =
+  IsAny<T> extends true
+    ? never
+    : T extends unknown
+      ? "_status" extends keyof T
+        ? "_format" extends keyof T
+          ? T
+          : never
+        : never
+      : never;
+
+export type InferResponsesFromMw<T> = T extends (args: any, next: any) => infer R
+  ? ExtractTypedResponses<Awaited<R>>
+  : T extends { readonly _responses?: infer V }
+    ? ExtractTypedResponses<NonNullable<V>>
+    : never;
 
 type FacetKey = "_services" | "_state" | "_params" | "_query" | "_body";
 
@@ -447,11 +466,25 @@ export interface MiddlewareDefinition<
   TBody = unknown,
   TLayoutId extends string | undefined = undefined,
   TRequires extends MiddlewarePreconditions = {},
+  TResponses = unknown,
 > {
   readonly kind: "middleware";
   readonly handler: MiddlewareHandler<any, any, any, any, any>;
   readonly schemas?: RouteSchemas | undefined;
   readonly layoutId?: string | undefined;
+  readonly metadata?: Record<string, unknown> | undefined;
+  meta(
+    ...entries: TaserMetaEntry[]
+  ): MiddlewareDefinition<
+    TServices,
+    TState,
+    TParams,
+    TQuery,
+    TBody,
+    TLayoutId,
+    TRequires,
+    TResponses
+  >;
   readonly _services?: TServices;
   readonly _state?: TState;
   readonly _params?: TParams;
@@ -459,11 +492,12 @@ export interface MiddlewareDefinition<
   readonly _body?: TBody;
   readonly _layoutId?: TLayoutId;
   readonly _requires?: TRequires;
+  readonly _responses?: TResponses;
 }
 
 export type MiddlewareInput =
   | MiddlewareHandler
-  | MiddlewareDefinition<any, any, any, any, any, any, any>;
+  | MiddlewareDefinition<any, any, any, any, any, any, any, any>;
 
 export interface LayoutDefinition<
   TPath extends string = string,
@@ -472,15 +506,18 @@ export interface LayoutDefinition<
   TParams = unknown,
   TQuery = unknown,
   TBody = unknown,
+  TResponses = unknown,
 > {
   readonly kind: "layout";
   readonly path: TPath;
-  readonly middlewares: readonly MiddlewareDefinition<any, any, any, any, any, any, any>[];
+  readonly middlewares: readonly MiddlewareDefinition<any, any, any, any, any, any, any, any>[];
+  readonly metadata?: Record<string, unknown> | undefined;
   readonly _services?: TServices;
   readonly _state?: TState;
   readonly _params?: TParams;
   readonly _query?: TQuery;
   readonly _body?: TBody;
+  readonly _responses?: TResponses;
 }
 
 export interface RouteDefinition<
@@ -493,17 +530,19 @@ export interface RouteDefinition<
   TParamsIn = TParams,
   TQueryIn = TQuery,
   TBodyIn = TBody,
+  TMiddlewareReturn = any,
 > {
   readonly kind: "route";
   readonly method: HttpMethod;
   readonly methods?: readonly string[] | undefined;
   readonly path: TPath;
   readonly middlewares?:
-    | readonly MiddlewareDefinition<any, any, any, any, any, any, any>[]
+    | readonly MiddlewareDefinition<any, any, any, any, any, any, any, any>[]
     | undefined;
   readonly handler: RouteHandler<any, any, any, any, any>;
   readonly schemas?: RouteSchemas | undefined;
   readonly returns?: Record<StatusCode, StandardSchemaV1> | undefined;
+  readonly metadata?: Record<string, unknown> | undefined;
   readonly $Infer?: {
     Params: TParams;
     Query: TQuery;
@@ -513,6 +552,7 @@ export interface RouteDefinition<
     BodyIn: TBodyIn;
     Returns: TReturns;
     HandlerReturn: THandlerReturn;
+    MiddlewareReturn: TMiddlewareReturn;
     Input: {
       params: TParamsIn;
       query: TQueryIn;

@@ -12,12 +12,14 @@ import route_2 from "../routes/_auth/items/index.get.js";
 import route_3 from "../routes/_auth/profiles.post.js";
 import route_4 from "../routes/_auth/sessions/$id.get.js";
 import route_5 from "../routes/admin/reports.post.js";
-import route_6 from "../routes/avatars.post.js";
-import route_7 from "../routes/files.$.get.js";
-import route_8 from "../routes/index.get.js";
-import route_9 from "../routes/posts.{-$category}.get.js";
-import route_10 from "../routes/secure/ping.get.js";
-import route_11 from "../routes/users.get.js";
+import route_6 from "../routes/admin/settings.get.js";
+import route_7 from "../routes/avatars.post.js";
+import route_8 from "../routes/files.$.get.js";
+import route_9 from "../routes/index.get.js";
+import route_10 from "../routes/posts.{-$category}.get.js";
+import route_11 from "../routes/secure/ping.get.js";
+import route_12 from "../routes/users.get.js";
+import openApiRuntimePlugin from "./openapi.gen.js";
 
 export type LayoutTree = {
   "/*": typeof layout_0;
@@ -74,40 +76,46 @@ export const routeManifest = {
         route: route_5,
       },
     },
+    "/admin/settings": {
+      GET: {
+        layouts: ["/*", "/admin/*"],
+        route: route_6,
+      },
+    },
     "/avatars": {
       POST: {
         layouts: ["/*"],
-        route: route_6,
+        route: route_7,
       },
     },
     "/files/*": {
       GET: {
         layouts: ["/*"],
-        route: route_7,
+        route: route_8,
       },
     },
     "/": {
       GET: {
         layouts: ["/*"],
-        route: route_8,
+        route: route_9,
       },
     },
     "/posts/:category?": {
       GET: {
         layouts: ["/*"],
-        route: route_9,
+        route: route_10,
       },
     },
     "/secure/ping": {
       GET: {
         layouts: ["/*", "/secure/*"],
-        route: route_10,
+        route: route_11,
       },
     },
     "/users": {
       GET: {
         layouts: ["/*"],
-        route: route_11,
+        route: route_12,
       },
     },
   },
@@ -116,12 +124,13 @@ export const routeManifest = {
 export type RouteManifest = typeof routeManifest;
 export type AppManifest = RouteManifest;
 
-export const app = createTaserApp(routeManifest, taser);
+export { taser };
+export const app = createTaserApp(routeManifest, taser, { plugins: [openApiRuntimePlugin] });
 export default app;
 export const createApp = (overrideTaser?: typeof taser) =>
-  createTaserApp(routeManifest, overrideTaser ?? taser);
+  createTaserApp(routeManifest, overrideTaser ?? taser, { plugins: [openApiRuntimePlugin] });
 
-export type RoutePath = "/.well-known" | "/items/:id" | "/items" | "/profiles" | "/sessions/:id" | "/admin/reports" | "/avatars" | "/files/*" | "/" | "/posts/:category?" | "/secure/ping" | "/users";
+export type RoutePath = "/.well-known" | "/items/:id" | "/items" | "/profiles" | "/sessions/:id" | "/admin/reports" | "/admin/settings" | "/avatars" | "/files/*" | "/" | "/posts/:category?" | "/secure/ping" | "/users";
 
 export type LayoutHierarchy = {
   "/*": readonly [];
@@ -159,6 +168,11 @@ export type RouteByPathMethod = {
   };
   "/admin/reports": {
     POST: {
+      layouts: readonly ["/*", "/admin/*"];
+    };
+  };
+  "/admin/settings": {
+    GET: {
       layouts: readonly ["/*", "/admin/*"];
     };
   };

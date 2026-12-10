@@ -31,6 +31,7 @@ export type {
   TaserAppOptions,
   TaserDefinition,
   TaserHeaders,
+  TaserMetaEntry,
   TaserRequest,
   ValidationFacet,
 } from "./types.js";

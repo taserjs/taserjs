@@ -108,7 +108,7 @@ export function validateAst(
   }
 
   const actual = root.method.toLowerCase();
-  const verbMatches = isRoute ? actual === verb || actual === "any" : actual === "layout";
+  const verbMatches = isRoute ? actual === verb : actual === "layout";
   if (!verbMatches) {
     return fail(
       isRoute

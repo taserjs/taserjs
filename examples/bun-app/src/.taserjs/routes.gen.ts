@@ -29,6 +29,7 @@ export const routeManifest = {
 export type RouteManifest = typeof routeManifest;
 export type AppManifest = RouteManifest;
 
+export { taser };
 export const app = createTaserApp(routeManifest, taser);
 export default app;
 export const createApp = (overrideTaser?: typeof taser) =>

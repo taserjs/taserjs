@@ -1,0 +1,572 @@
+---
+title: "@taserjs/openapi"
+description: "OpenAPI 3.1 generation and Scalar API reference for @taserjs/openapi."
+icon: FileBraces
+---
+
+import { TypeTable } from "@/components/type-table";
+import { Callout } from "fumadocs-ui/components/callout";
+
+`@taserjs/openapi` generates an OpenAPI 3.1 document from your route manifest and serves it with a Scalar API reference. It reads the same metadata bag your routes already carry — no decorators, no separate spec file, no codegen step in your client.
+
+---
+
+## 1. Subpath Exports
+
+| Subpath Export             | Export                                        | Purpose                                                           |
+| :------------------------- | :-------------------------------------------- | :---------------------------------------------------------------- |
+| `@taserjs/openapi`         | `openapi`, `OPENAPI_META_KEY`, types          | Annotate middlewares, layouts, and routes with OpenAPI metadata.  |
+| `@taserjs/openapi/plugin`  | `openapi(options?)`, `generateOpenApi`, types | `TaserPlugin` for `taserjs.config.ts` and programmatic generator. |
+| `@taserjs/openapi/runtime` | `serveOpenApi(document, opts?)`, types        | Runtime plugin that serves the spec and the Scalar UI.            |
+
+<Callout type="info">
+  The build plugin auto-registers the runtime plugin for you. Import `@taserjs/openapi/runtime`
+  directly only when wiring the serving endpoints by hand.
+</Callout>
+
+---
+
+## 2. Enabling the Plugin
+
+```ts title="taserjs.config.ts"
+import { defineConfig } from "@taserjs/cli";
+import { openapi } from "@taserjs/openapi/plugin";
+
+export default defineConfig({
+  serverDir: "src",
+  routesDir: "routes",
+  outputDir: ".taserjs",
+  app: "taser.ts",
+  plugins: [
+    openapi({
+      title: "Taser Basic App API",
+      version: "0.0.1",
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+        },
+      },
+    }),
+  ],
+});
+```
+
+### `OpenApiOptions`
+
+<TypeTable
+  type={{
+    enabled: {
+      description:
+        "Enable/disable both OpenAPI generation and the runtime endpoints. Accepts a boolean or a function evaluated at generate time.",
+      type: "boolean | (() => boolean)",
+      default: "true",
+    },
+    title: {
+      description: "Shorthand for `info.title`.",
+      type: "string",
+      default: '"Taser.js API"',
+    },
+    version: {
+      description: "Shorthand for `info.version`.",
+      type: "string",
+      default: '"1.0.0"',
+    },
+    description: {
+      description: "Shorthand for `info.description`.",
+      type: "string",
+      default: "undefined",
+    },
+    info: {
+      description:
+        "Full OpenAPI 3.1 `info` object. Top-level `title`, `version`, and `description` win over the matching `info` fields.",
+      type: "Partial<OpenAPIV3_1.InfoObject>",
+      default: "{}",
+    },
+    servers: {
+      description:
+        "OpenAPI `servers` array. If every server URL already ends with your `basePath`, the paths are not prefixed a second time.",
+      type: "OpenAPIV3_1.ServerObject[]",
+      default: "undefined",
+    },
+    securitySchemes: {
+      description: "Named security schemes emitted into `components.securitySchemes`.",
+      type: "Record<string, OpenAPIV3_1.SecuritySchemeObject>",
+      default: "undefined",
+    },
+    security: {
+      description: "Document-level default `security` requirements.",
+      type: "OpenAPIV3_1.SecurityRequirementObject[]",
+      default: "undefined",
+    },
+    specPath: {
+      description: "OpenAPI JSON spec endpoint path, relative to `basePath`.",
+      type: "string",
+      default: '"/.openapi.json"',
+    },
+    docsPath: {
+      description: "Scalar API reference endpoint path, relative to `basePath`.",
+      type: "string",
+      default: '"/.openapi"',
+    },
+    scalar: {
+      description: "Scalar UI configuration, forwarded to the runtime plugin.",
+      type: "ScalarOptions",
+      default: "undefined",
+    },
+    tsconfigPath: {
+      description:
+        "Optional tsconfig used by the TypeScript response analyzer. Defaults to the project's tsconfig resolution.",
+      type: "string",
+      default: "undefined",
+    },
+  }}
+/>
+
+<Callout type="info" title="Disabling in production">
+  `enabled` defaults to `true`. To omit `openapi.json`, `openapi.gen.ts`, and the runtime endpoints
+  from production builds, pass `enabled: process.env.NODE_ENV !== "production"` (or a function).
+</Callout>
+
+---
+
+## 3. Generated Artifacts
+
+On every generation pass the plugin writes two files into `outputDir` (`.taserjs` by default):
+
+| Artifact         | Purpose                                                                                                                            |
+| :--------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
+| `openapi.json`   | The OpenAPI 3.1 document. Paths and schemas are deterministically sorted, so output is stable regardless of route insertion order. |
+| `openapi.gen.ts` | A module that imports `openapi.json` and exports `serveOpenApi(document, options)` as the runtime plugin. Do not edit it.          |
+
+The plugin returns `imports` and `runtimePlugins` entries, so the compiled `routes.gen.ts` mounts the serving endpoints automatically — no changes to `taser.ts` are needed.
+
+---
+
+## 4. Annotating Routes
+
+Import the meta helper from the package root and attach it with `.meta()` on a **middleware**, a **layout**, or a **route**:
+
+```ts title="src/routes/admin/reports.post.ts"
+import { openapi } from "@taserjs/openapi";
+import { t } from "@taserjs/router";
+import { created } from "@taserjs/router/reply";
+import { z } from "zod";
+
+export default t
+  .post("/admin/reports")
+  .meta(
+    openapi({
+      summary: "Create an admin report",
+      description: "Generates a CSV or PDF report using injected storage and auth state.",
+      tags: ["Admin"],
+    }),
+  )
+  .use(requirePaidPlan)
+  .body(
+    z.object({
+      title: z.string().min(3),
+      format: z.enum(["csv", "pdf"]).default("pdf"),
+    }),
+  )
+  .handler(async ({ req, state }) => {
+    return created({ title: req.body.title, createdBy: state.user.email });
+  });
+```
+
+Attach metadata to middleware so every route the middleware reaches inherits it:
+
+```ts title="src/middleware/auth.ts"
+import { openapi } from "@taserjs/openapi";
+import { t } from "@taserjs/router";
+
+export const requireAuth = t
+  .middleware(async ({ req }, next) => {
+    // ...token checks...
+    return next({ user, userTier: user.tier });
+  })
+  .meta(openapi({ security: [{ bearerAuth: [] }] }));
+```
+
+`.meta()` on a middleware instance never mutates the original, so a use-site annotation only
+affects the route it is attached to:
+
+```ts
+// Only this route gets the "Billing" tag and the 402 response.
+const billingAuth = requireAuth.meta(
+  openapi({ tags: ["Billing"], responses: { 402: { description: "Payment required" } } }),
+);
+```
+
+### `OpenApiMeta` Fields
+
+<TypeTable
+  type={{
+    summary: {
+      description: "Short operation summary.",
+      type: "string",
+      default: "undefined",
+    },
+    description: {
+      description: "Long operation description.",
+      type: "string",
+      default: "undefined",
+    },
+    tags: {
+      description: "Operation tags. Unioned across the chain and deduplicated.",
+      type: "string[]",
+      default: "undefined",
+    },
+    operationId: {
+      description:
+        "Stable operation ID. For multi-method or multi-variant routes it is disambiguated with `_<method>` and/or `_<variantIndex>` (0-based) suffixes.",
+      type: "string",
+      default: "undefined",
+    },
+    deprecated: {
+      description: "Marks the operation deprecated.",
+      type: "boolean",
+      default: "undefined",
+    },
+    externalDocs: {
+      description: "OpenAPI `externalDocs` object.",
+      type: "OpenAPIV3_1.ExternalDocumentationObject",
+      default: "undefined",
+    },
+    security: {
+      description:
+        "Operation-level security requirements. Unioned and deduplicated across the chain.",
+      type: "OpenAPIV3_1.SecurityRequirementObject[]",
+      default: "undefined",
+    },
+    responses: {
+      description:
+        "Responses keyed by status code. Values are full `ResponseObject`s or the lightweight `{ description, schema, headers, links }` form described below.",
+      type: "Record<number | string, ResponseObject | OpenApiResponseMeta>",
+      default: "undefined",
+    },
+    servers: {
+      description: "Operation-level servers. Unioned and deduplicated across the chain.",
+      type: "OpenAPIV3_1.ServerObject[]",
+      default: "undefined",
+    },
+    hide: {
+      description: "Omit this route (or every route under a layout) from the document.",
+      type: "boolean",
+      default: "undefined",
+    },
+    extensions: {
+      description: "Vendor extensions, merged across the chain. Keys must start with `x-`.",
+      type: "Record<`x-${string}`, unknown>",
+      default: "undefined",
+    },
+  }}
+/>
+
+### Response Metadata Entries
+
+Instead of writing full `ResponseObject`s, pass a Standard Schema and let the generator convert it:
+
+```ts
+openapi({
+  responses: {
+    401: { description: "Missing or invalid bearer token", schema: authErrorSchema },
+    403: { description: "Account suspended" },
+  },
+});
+```
+
+<TypeTable
+  type={{
+    description: {
+      description: "Response description.",
+      type: "string",
+      default: "undefined",
+    },
+    schema: {
+      description:
+        'Standard Schema (Zod, Valibot, ArkType, ...) converted to an OpenAPI schema with `io: "output"` semantics.',
+      type: "StandardSchemaV1",
+      default: "undefined",
+    },
+    headers: {
+      description: "Response headers.",
+      type: 'OpenAPIV3_1.ResponseObject["headers"]',
+      default: "undefined",
+    },
+    links: {
+      description: "Response links.",
+      type: 'OpenAPIV3_1.ResponseObject["links"]',
+      default: "undefined",
+    },
+  }}
+/>
+
+### Hiding Routes
+
+```ts
+export default t
+  .get("/internal")
+  .meta(openapi.hide())
+  .handler(() => ok({ secret: true }));
+```
+
+`openapi.hide()` on a layout hides every route beneath it. `.all.ts` routes are omitted from the
+document by default; annotate the route itself with a non-`hide` `openapi(...)` call to opt in
+(expanding to `GET`, `POST`, `PUT`, `DELETE`, and `PATCH`). `.any.ts` routes expand to their
+configured `methods`, or to the same five default methods when none are specified.
+
+---
+
+## 5. Metadata Cascade & Merge Rules
+
+For each operation, the generator collects `openapi(...)` entries in this order:
+
+1. Outer layout middlewares
+2. Outer layout
+3. Inner layout middlewares
+4. Inner layout
+5. Route middlewares
+6. The route itself
+
+The entries are merged field by field:
+
+| Field kind                                                                              | Merge behavior                                                              |
+| :-------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- |
+| Scalars (`summary`, `description`, `operationId`, `deprecated`, `externalDocs`, `hide`) | Last writer wins — inner layers refine outer layers.                        |
+| `tags`, `security`, `servers`                                                           | Unioned across the chain, duplicates removed.                               |
+| `responses`                                                                             | Merged per status code: existing statuses are enriched, new ones are added. |
+| `extensions`                                                                            | Shallow-merged per key.                                                     |
+
+A common pattern is a layout that refines a middleware's response description without losing the
+middleware's schema:
+
+```ts
+const requireAuth = t.middleware(/* ... */).meta(
+  openapi({
+    security: [{ bearerAuth: [] }],
+    responses: { 401: { description: "Missing token", schema: authErrorSchema } },
+  }),
+);
+
+const adminLayout = t
+  .layout("/admin/*")
+  .meta(openapi({ tags: ["Admin"], responses: { 401: { description: "Admin token required" } } }))
+  .use(requireAuth);
+
+// Result: tags ["Admin"], security [{ bearerAuth: [] }],
+// 401 description "Admin token required" with the middleware's schema preserved.
+```
+
+---
+
+## 6. Response Inference
+
+Response schemas come from a layered pipeline. Lower layers only fill statuses the higher layers
+did not define, while `.meta(openapi({ responses }))` enriches existing statuses without overwriting
+inferred content:
+
+1. **`.returns({...})` contracts** — one schema per declared status, converted with output
+   semantics. Statuses `204` and `304` emit no content.
+2. **TypeScript return analysis** — the generator loads `routes.gen.ts` with the TypeScript
+   compiler and unwraps the handler's `TypedResponse` union plus every middleware in the chain.
+   Early returns like `unauthorized({ ... })` or `forbidden({ reason })` become documented
+   responses with no annotation at all. Same-status branches merge into an `anyOf` union, and the
+   reply helper picks the media type (`json`, `text`, `html`, `binary`/`stream`, `redirect`).
+   Non-`TypedResponse` returns from a handler fall back to a bare `200` (`{ description: "OK" }`),
+   while middleware `next()` returns are ignored.
+3. **Automatic 422** — emitted only when some schema in the chain defines `.params()`, `.query()`,
+   or `.body()` input, referencing the shared `ValidationError` component.
+4. **`.meta(openapi({ responses }))`** — enriches existing statuses (`description`, `headers`, `links`,
+   and `content` only when missing) and adds new ones. It does not replace `content` already
+   produced by `.returns()` or TypeScript analysis (except for `422`, where providing `schema` or
+   `content` suppresses the automatic `ValidationError` envelope).
+5. **Automatic 500** — emitted with a plain description when `defineTaser()` configures `onError`.
+6. **Fallback 200** — OpenAPI 3.1 requires at least one response, so a bare `{ description: "OK" }`
+   is emitted when nothing else is known.
+
+The automatic 422 references `#/components/schemas/ValidationError`, matching
+`@taserjs/runtime`'s validation error envelope. If a user-defined schema already occupies that
+name, the envelope is registered under the first free `TaserValidationError`, `TaserValidationError2`,
+… name instead, so the user schema is never overwritten. When TypeScript also infers a 422 payload
+from the handler or middleware returns, both reachable shapes are advertised as an `anyOf`. The
+component is omitted from the document entirely when no route needs it.
+
+<Callout type="info" title="Overriding the 422 schema">
+  Pass `responses: { 422: { description: "...", schema: mySchema } }` to replace the default
+  envelope. A `.meta()` entry with only a `description` keeps the default `$ref` while renaming
+  the response. Declaring a `422` through `.returns()` is treated as the authoritative contract:
+  the automatic envelope is not added on top of it.
+</Callout>
+
+---
+
+## 7. Paths and Parameters
+
+- `:param` becomes `{param}` with `required: true`.
+- `:param?` (optional) expands into one variant per trailing prefix, since Hono only drops optional
+  segments from the **end** of a path: `/posts/:year?/:month?` yields `/posts`, `/posts/{year}` and
+  `/posts/{year}/{month}`. A mid-path optional (`/a/:x?/b`) is emitted present, because the omitted
+  form is not routable. Every variant keeps path parameters `required: true`, as OpenAPI 3.1 demands.
+- `*` splats become `{wildcard}` with `required: true`.
+- Paths are prefixed with the application `basePath` unless every configured server URL already
+  includes it, which prevents double prefixing like `/api/api/users`.
+- `.body(schema, mode)` emits `requestBody` with `required: true` and maps `mode` to media types:
+  `form` → `multipart/form-data` and `application/x-www-form-urlencoded`, `urlencoded` →
+  `application/x-www-form-urlencoded`, `text` → `text/plain`, `raw` → `application/octet-stream`,
+  default → `application/json`. The **earliest** parser in the chain owns the wire format, because
+  it is the one that reads the raw request. If multiple layers in a chain define plain-object
+  `.body()` schemas, properties shallow-merge; a property declared differently by two layers is
+  emitted as `allOf` so both validators' constraints stay visible. Otherwise the inner `.body()`
+  replaces the outer one.
+- Path and query parameter schemas come from the chain's `.params()` and `.query()` schemas
+  (input semantics). Inner definitions override outer ones per property. A query field stays
+  `required: true` if **any** layer requires it, because every layer validates the raw query.
+
+---
+
+## 8. Scalar API Reference
+
+The runtime plugin serves two GET endpoints under your `basePath`:
+
+| Endpoint         | Content                                        |
+| :--------------- | :--------------------------------------------- |
+| `/.openapi.json` | The OpenAPI document as JSON.                  |
+| `/.openapi`      | The Scalar API reference UI for that document. |
+
+Both paths are configurable via `specPath` and `docsPath`. The Scalar page title defaults to
+`"API Reference"` and accepts any `ApiReferenceConfiguration` field through `options.scalar`
+except `url`, which is pinned to the spec endpoint:
+
+```ts
+openapi({
+  specPath: "/docs.json",
+  docsPath: "/docs",
+  scalar: { theme: "purple" },
+});
+```
+
+### `ServeOpenApiOptions`
+
+When registering the runtime plugin manually via `@taserjs/openapi/runtime`:
+
+```ts
+import { serveOpenApi } from "@taserjs/openapi/runtime";
+import document from "./.taserjs/openapi.json" with { type: "json" };
+
+const plugin = serveOpenApi(document, {
+  specPath: "/docs.json",
+  docsPath: "/docs",
+  scalar: { theme: "purple" },
+});
+```
+
+<TypeTable
+  type={{
+    specPath: {
+      description: "OpenAPI JSON spec endpoint path, relative to `basePath`.",
+      type: "string",
+      default: '"/.openapi.json"',
+    },
+    docsPath: {
+      description: "Scalar API reference endpoint path, relative to `basePath`.",
+      type: "string",
+      default: '"/.openapi"',
+    },
+    scalar: {
+      description: "Scalar `ApiReferenceConfiguration` options (excluding `url`).",
+      type: "ScalarOptions",
+      default: "undefined",
+    },
+  }}
+/>
+
+---
+
+## 9. Direct Generation
+
+For scripts, CI checks, or custom tooling, generate the document without the bundler plugin:
+
+```ts
+import { writeFileSync } from "node:fs";
+
+import { generateOpenApi } from "@taserjs/openapi/plugin";
+
+const { document, tsProgram } = await generateOpenApi({
+  manifest: routeManifest,
+  taser: taserDefinition,
+  routesGenPath: "src/.taserjs/routes.gen.ts",
+  cwd: process.cwd(),
+  info: { title: "My API", version: "1.0.0" },
+});
+
+writeFileSync("openapi.json", `${JSON.stringify(document, null, 2)}\n`);
+```
+
+### `GenerateOpenApiOptions`
+
+Returns `Promise<GenerateOpenApiResult>` (`{ document: OpenAPIV3_1.Document; tsProgram?: ts.Program }`,
+where `tsProgram` is present only when both `routesGenPath` and `cwd` are provided).
+
+<TypeTable
+  type={{
+    manifest: {
+      description: "The route manifest from `routes.gen.ts` (or the manifest runner). Required.",
+      type: "RouteManifest",
+      default: "—",
+    },
+    taser: {
+      description: "The `defineTaser()` definition, used for `basePath` and `onError` detection.",
+      type: "TaserDefinition",
+      default: "undefined",
+    },
+    routesGenPath: {
+      description:
+        "Path to `routes.gen.ts`. Required for TypeScript response inference; omit it to skip type analysis.",
+      type: "string",
+      default: "undefined",
+    },
+    cwd: {
+      description: "Working directory for TypeScript program creation.",
+      type: "string",
+      default: "undefined",
+    },
+    tsconfigPath: {
+      description: "Explicit tsconfig path for the type analyzer.",
+      type: "string",
+      default: "undefined",
+    },
+    previousProgram: {
+      description:
+        "Reuse a `ts.Program` from a previous call to speed up repeated generation (the plugin does this across watch iterations).",
+      type: "ts.Program",
+      default: "undefined",
+    },
+    info: {
+      description: "OpenAPI `info` object.",
+      type: "OpenAPIV3_1.InfoObject",
+      default: '{ title: "Taser.js API", version: "1.0.0" }',
+    },
+    servers: {
+      description: "Document-level servers.",
+      type: "OpenAPIV3_1.ServerObject[]",
+      default: "undefined",
+    },
+    securitySchemes: {
+      description: "Security schemes emitted into `components.securitySchemes`.",
+      type: "Record<string, OpenAPIV3_1.SecuritySchemeObject>",
+      default: "undefined",
+    },
+    security: {
+      description: "Document-level security requirements.",
+      type: "OpenAPIV3_1.SecurityRequirementObject[]",
+      default: "undefined",
+    },
+  }}
+/>
+
+<Callout type="info">
+  Response inference needs `routesGenPath` and `cwd` so the TypeScript analyzer can load
+  `routes.gen.ts`. Without them the document still builds — responses fall back to `.returns()`
+  contracts, `.meta()` annotations, and the automatic 422/500 rules.
+</Callout>

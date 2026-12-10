@@ -65,8 +65,16 @@ The fluent adapter function wrapping native Hono `(c, next) => ...` middleware i
 _Avoid_: honoMw, bridge, compat wrapper
 
 **Taser Config (`taserjs.config.ts`)**:
-The dedicated root configuration file defining filesystem routing directories, manifest output paths, and emitted import extension for CLI and bundler plugins.
+The dedicated root configuration file defining filesystem routing directories, manifest output paths, `TaserPlugin` entries, and emitted import extension for CLI and bundler plugins.
 _Avoid_: vite.config routing options, nitro options, bundler options, taser.config.ts
+
+**TaserPlugin**:
+A build-and-runtime capability plugin configured in `taserjs.config.ts` (`plugins: [...]`) that participates in `executeGenerate` to emit static artifacts and optionally wires runtime endpoints into `routes.gen.ts` / `createTaserApp`.
+_Avoid_: Vite plugin, bundler plugin, Hono middleware
+
+**Plugin Metadata (`.meta()`)**:
+A namespaced, key-merged metadata bag attached via `.meta(...entries)` on middlewares, layouts, and routes so `TaserPlugin`s (such as `@taserjs/openapi`) can read typed per-route annotations without coupling `@taserjs/router` to any specific plugin.
+_Avoid_: route options, context state, JSDoc tags
 
 **Hono Context Escape Hatch (`ctx.context`)**:
 The runtime attachment of Hono's native `Context` (`c`) onto `ctx` as `ctx.context`, intentionally omitted from ambient TypeScript definitions so end users remain unaware while library authors can access underlying engine primitives via manual assertion.

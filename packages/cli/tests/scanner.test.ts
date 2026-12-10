@@ -309,6 +309,23 @@ describe("route scanner and AST validation", () => {
     );
   });
 
+  it("reports diagnostic error when t.any is used in a non-.any route file", () => {
+    const routesDir = join(tempDir, "routes-any-in-get");
+    mkdirSync(routesDir, { recursive: true });
+
+    writeFileSync(
+      join(routesDir, "health.get.ts"),
+      'import { t } from "@taserjs/router";\nexport default t.any("/health", ["GET", "HEAD"]).handler(() => new Response("ok"));',
+    );
+
+    const result = scanRoutes({ routesDir, cwd: tempDir });
+    expect(result.diagnostics).toHaveLength(1);
+    expect(result.diagnostics[0]?.message).toMatch(/Mismatched HTTP method/);
+    expect(result.diagnostics[0]?.message).toMatch(
+      /File name specifies verb "\.get", but default export defines "t\.any\(\.\.\.\)"/,
+    );
+  });
+
   it("reports diagnostic error when t.any is missing methods array argument", () => {
     const routesDir = join(tempDir, "routes-missing-any-args");
     mkdirSync(routesDir, { recursive: true });
